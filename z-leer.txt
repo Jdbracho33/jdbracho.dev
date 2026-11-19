@@ -1,0 +1,658 @@
+Instalar Xampp
+
+Instalar Composer
+
+Instalar Node
+
+Instalar Git
+
+Instalar Laravel
+
+Crear App
+
+---
+
+Herramientas Externas:
+
+fluxui.dev
+
+wireui.dev
+
+https://flowbite.com/docs/components
+
+---
+
+Paso a paso de uso de Laravel:
+
+Ejecucion:
+composer run dev
+
+Modificacion de rutas:
+1.
+routes/..
+2.
+bootstrap\app.php
+
+Crear Modelos y factories:
+ejemplo:
+php artisan make:model Category -mf
+
+Se crearan las carpetas:
+
+1. app\Models\Category.php
+2. database\factories\CategoryFactory.php
+3. database\migrations\2025_10_28_220842_create_categories_table.php
+
+Crear
+
+Base de Datos de Entorno
+.env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=laravel
+DB_USERNAME=root
+DB_PASSWORD=
+
+Para crear Modelo y Factorías
+
+php artisan make:model Category -mf
+
+Se crea automaticamente las siguientes carpetas: 
+
+1: database\migrations\2025_11_06_012908_create_categories_table.php
+
+2: database\factories\CategoryFactory.php
+
+3: portafolio\app\Models\Category.php
+
+Migrar Base de Datos: 
+
+php artisan migrate
+
+Exportar datos de prueba
+
+php artisan db:seed
+
+crear controlador con su CRUD:  
+
+php artisan make:controller Admin\CategoryController --model=Category
+
+se crea carpeta: 
+
+1: app\Http\Controllers\Admin\CategoryController.php
+
+php artisan migrate:fresh --seed
+
+
+
+
+
+
+===============================================================================
+  DOCUMENTACIÓN TÉCNICA DEL ERP Y PUNTO DE VENTA (POS) MULTIMONEDA
+  Stack: Laravel 12 + Livewire 3 + Alpine.js + Tailwind CSS + MySQL/PostgreSQL
+  Metodología: Coderfree (Víctor Arana) - Nivel Saint / A2 / Galac
+===============================================================================
+
+1. CREDENCIALES DE ACCESO MAESTRO (Seeder Inicial)
+-------------------------------------------------------------------------------
+- Correo Electrónico: Usuario0@usuario0.com
+- Contraseña:         Usuario0
+- Rol Asignado:       Administrador (Acceso total al sistema)
+- Ubicación Seeder:   database/seeders/UsuarioSeeder.php
+
+
+2. COMANDOS ESENCIALES PARA INICIAR EL SISTEMA
+-------------------------------------------------------------------------------
+# 1. Instalar librerías de PHP:
+composer install
+
+# 2. Generar clave de seguridad:
+php artisan key:generate
+
+# 3. Instalar librerías de Frontend (Tailwind, Vite, Alpine):
+npm install
+
+# 4. Recrear Base de Datos desde cero con todos los Seeders:
+php artisan migrate:fresh --seed
+
+# 5. Iniciar Servidor de Desarrollo:
+composer run dev
+# (O alternativamente): php artisan serve
+
+# Enlace de Acceso en el Navegador:
+http://127.0.0.1:8000/login
+
+
+3. ESTRUCTURA DE LA BASE DE DATOS (TODO EN ESPAÑOL)
+-------------------------------------------------------------------------------
+Módulo 1: Seguridad y Usuarios
+- Archivo: database/migrations/2026_01_01_000001_crear_modulo_seguridad_y_usuarios.php
+- Tablas:
+  * usuarios (id, nombre, email, password, activo, timestamps)
+  * roles (id, nombre, descripcion)
+  * permisos (id, nombre, clave, modulo, descripcion)
+  * rol_usuario (pivote usuarios-roles)
+  * permiso_rol (pivote roles-permisos)
+  * bitacoras_auditoria (usuario_id, modulo, accion, tabla, datos_anteriores, datos_nuevos, direccion_ip)
+
+Módulo 2: Multimoneda y Métodos de Pago
+- Archivo: database/migrations/2026_01_01_000002_crear_modulo_multimoneda.php
+- Tablas:
+  * monedas (codigo: VES, USD, EUR, simbolo, es_moneda_base, es_referencia)
+  * tasas_cambio (moneda_origen_id, moneda_destino_id, tasa, fecha, activa)
+  * metodos_pago (nombre, codigo: EFECTIVO_LOCAL, EFECTIVO_DIVISA, PUNTO_VENTA, PAGO_MOVIL, ZELLE, CREDITO)
+
+Módulo 3: Contabilidad Automatizada
+- Archivo: database/migrations/2026_01_01_000003_crear_modulo_contabilidad.php
+- Tablas:
+  * cuentas_contables (codigo, nombre, tipo, naturaleza, nivel, cuenta_padre_id, permite_movimiento)
+  * comprobantes_diario (numero_asiento, fecha, concepto, modulo_origen, total_debe, total_haber, estado)
+  * asientos_detalles (comprobante_diario_id, cuenta_contable_id, debito, credito)
+
+Módulo 4: Inventario y Almacén
+- Archivo: database/migrations/2026_01_01_000004_crear_modulo_inventario.php
+- Tablas:
+  * unidades_medida (nombre, abreviatura: UND, CJ12, BL24, KG, factor_conversion_base)
+  * categorias (codigo, nombre, descripcion)
+  * depositos (codigo, nombre, ubicacion, es_principal)
+  * productos (codigo_barras, codigo_interno, nombre, precio_venta_base, alicuota_iva, stock_minimo)
+  * inventario_depositos (producto_id, deposito_id, cantidad_disponible, cantidad_reservada)
+  * movimientos_inventario y detalles_movimiento_inventario (Kárdex y auditoría física)
+
+Módulo 5: Terceros
+- Archivo: database/migrations/2026_01_01_000005_crear_modulo_terceros.php
+- Tablas:
+  * clientes (tipo_documento, numero_documento, nombre_razon_social, limite_credito, saldo_pendiente)
+  * proveedores (tipo_documento, numero_documento, nombre_razon_social, contacto_nombre)
+
+Módulo 6: Facturación, Ventas y Cuentas por Cobrar
+- Archivo: database/migrations/2026_01_01_000006_crear_modulo_ventas_y_facturacion.php
+- Tablas:
+  * facturas (numero_factura, numero_control_fiscal, subtotal_neto, impuesto_general, total_neto_moneda_base, total_neto_moneda_referencia)
+  * detalles_factura (factura_id, producto_id, cantidad, precio_unitario_moneda_base, monto_iva, subtotal)
+  * pagos_factura (Soporte Split Payment multimoneda: Bs., $, Transferencias, Pago Móvil)
+  * cuentas_por_cobrar (ventas a crédito)
+
+Módulo 7: Compras y Cuentas por Pagar
+- Archivo: database/migrations/2026_01_01_000007_crear_modulo_compras.php
+- Tablas:
+  * compras, detalles_compra, cuentas_por_pagar, abonos_cuentas_por_pagar
+
+Módulo 8: Nómina y Recursos Humanos
+- Archivo: database/migrations/2026_01_01_000008_crear_modulo_nomina.php
+- Tablas:
+  * departamentos, cargos, empleados, conceptos_nomina, nominas, detalles_nomina
+
+
+4. COMPONENTES Y LÓGICA DE NEGOCIO (LIVEWIRE 3 + SERVICIOS)
+-------------------------------------------------------------------------------
+- Componente Login:
+  * Lógica: app/Livewire/Auth/Login.php
+  * Vista:  resources/views/livewire/auth/login.blade.php
+  * Ruta:   /login
+
+- Componente Punto de Venta (POS Reactivo):
+  * Lógica: app/Livewire/PuntoVenta.php
+  * Vista:  resources/views/livewire/punto-venta.blade.php
+  * Atajos de teclado:
+    - [F2]: Foco en el buscador de productos / código de barras.
+    - [F4]: Abrir modal de liquidación y pagos combinados (Split Payments).
+    - [Esc]: Cerrar modales.
+
+- Servicios de Negocio Transaccional (ACID):
+  * app/Services/ServicioFacturacion.php (Control de stock, bloqueo atómico, facturación).
+  * app/Services/ServicioContable.php (Generación automática de asientos de partida doble: Debe = Haber).
+
+
+5. FACTORIES Y SEEDERS (Estilo Víctor Arana - Coderfree)
+-------------------------------------------------------------------------------
+- DatabaseSeeder: database/seeders/DatabaseSeeder.php
+- Factories con Faker en español ('es_ES') e imágenes Picsum:
+  * database/factories/ProductoFactory.php
+  * database/factories/ClienteFactory.php
+  * database/factories/ProveedorFactory.php
+===============================================================================
+
+
+6. PORTADA / WELCOME Y SELECTOR MULTIPERFIL DE USUARIOS (LOGIN)
+-------------------------------------------------------------------------------
+La pantalla de inicio del sistema (http://127.0.0.1:8000/login) ha sido
+diseñada en formato Split-Screen comercial de doble columna:
+
+A) Columna Izquierda (Funciones del ERP):
+   - Punto de Venta (POS) reactivo con atajos de teclado [F2] y [F4].
+   - Multimoneda y Pagos Divididos (Bs. y $ USD con tasa oficial).
+   - Control de Inventario Multialmacén y Kárdex continuo.
+   - Contabilidad Automatizada con partida doble estricta (Debe = Haber).
+   - Nómina y Recursos Humanos con retenciones de ley (SSO, SPF, FAOV).
+   - Auditoría y Bitácora Forense con captura de IP y usuario.
+
+B) Columna Derecha (Acceso por Roles y Perfiles con 1 Clic):
+   Permite al usuario alternar y probar rápidamente los 4 roles del sistema:
+
+   1. 👑 ADMINISTRADOR MAESTRO (Super Administrador)
+      - Correo:     Usuario0@usuario0.com
+      - Contraseña: Usuario0
+      - Privilegio: Acceso total e irrestricto a todos los módulos y configuraciones.
+
+   2. 💳 CAJERO / FACTURADOR (Punto de Venta)
+      - Correo:     cajero@empresa.com
+      - Contraseña: 12345678
+      - Privilegio: Acceso al Punto de Venta (POS), cobros multimoneda y cierre de caja.
+
+   3. 📊 CONTADOR GENERAL (Auditor Contable)
+      - Correo:     contador@empresa.com
+      - Contraseña: 12345678
+      - Privilegio: Plan de cuentas, comprobantes de diario, libros fiscales y balances.
+
+   4. 📦 ALMACENISTA (Control de Stock)
+      - Correo:     almacen@empresa.com
+      - Contraseña: 12345678
+      - Privilegio: Entradas, salidas, mermas y traslados entre depósitos.
+
+- Archivo Componente: app/Livewire/Auth/Login.php
+- Archivo Plantilla:  resources/views/livewire/auth/login.blade.php
+===============================================================================
+
+
+7. PANEL MAESTRO DE CONTROL: CARPETAS Y GESTIÓN DE PERMISOS
+-------------------------------------------------------------------------------
+Al iniciar sesión con las credenciales del Administrador Maestro
+(Usuario0@usuario0.com / Usuario0), el sistema redirige automáticamente al
+Centro de Control de Carpetas y Seguridad:
+
+- URL del Panel:      http://127.0.0.1:8000/admin/carpetas
+- Archivo Lógica:     app/Livewire/Admin/PanelCarpetas.php
+- Archivo Plantilla:  resources/views/livewire/admin/panel-carpetas.blade.php
+
+A) Las 9 Carpetas Principales del Sistema ERP:
+   1. 👥 Usuarios y Seguridad:      Cuentas, roles y auditoría de accesos.
+   2. 📦 Control de Inventario:     Depósitos, almacenes físicos y kárdex.
+   3. 🏷️ Categorías de Productos:   Familias y clasificación de mercancías.
+   4. 🛍️ Catálogo de Productos:     Artículos, códigos de barra y detalles.
+   5. 💲 Lista de Precios y Costos: Precios de venta, costo promedio (CPP) y márgenes.
+   6. 🪙 Monedas y Tasas de Cambio: Cotización oficial VES / USD y divisas.
+   7. 🧾 Facturación y Ventas (POS): Cajas registradoras y comprobantes fiscales.
+   8. 📊 Contabilidad y Auditoría:  Plan de cuentas y libro diario (asientos).
+   9. 💼 Nómina y Recursos Humanos: Personal, salarios y retenciones de ley.
+
+B) Asignación Granular de Permisos por Rol en Tiempo Real:
+   El Administrador selecciona el rol de trabajo (Cajero, Contador, Almacenista)
+   y puede activar o desactivar 3 niveles de permisos por cada carpeta:
+
+   - 👁️ REVISAR:  Permite ingresar a la carpeta en modo lectura (consultar).
+   - ✏️ MODIFICAR: Permite crear registros, alterar precios, montos o productos.
+   - 🔍 AUDITAR:   Permite eliminar, ver historial forense y bitácora de cambios.
+
+   Cada cambio de interruptor se guarda inmediatamente en la base de datos
+   (tabla 'permiso_rol') y queda asentado en la tabla 'bitacoras_auditoria'.
+
+C) Explorador Interactivo de Carpeta:
+   Al pulsar el icono de abrir carpeta [↗], se despliega un visor donde el
+   Administrador puede:
+   - Modificar la tasa de cambio del dólar en vivo y guardarla al instante.
+   - Auditar usuarios activos y sus roles.
+   - Revisar productos con sus precios y stock.
+   - Inspeccionar el log de auditoría con la IP de los usuarios.
+
+D) Navegación entre Módulos:
+   - El Administrador dispone de un botón directo [🛒 IR AL PUNTO DE VENTA (POS)]
+     en la barra superior para alternar entre el POS y la gestión de permisos.
+===============================================================================
+
+
+8. BARRA LATERAL UNIFICADA (SIDEBAR) Y GESTIÓN DE USUARIOS
+-------------------------------------------------------------------------------
+Se ha implementado la Barra Lateral de Navegación Dinámica accesible para todos
+los usuarios del sistema, junto con el módulo completo de Gestión de Usuarios
+exclusivo del Administrador:
+
+A) Barra Lateral Dinámica con Verificación de Permisos:
+   - Archivo: resources/views/components/barra-lateral.blade.php
+   - La barra lateral evalúa en tiempo real los permisos del usuario autenticado:
+     * Si el usuario es Administrador: tiene acceso libre a todos los módulos.
+     * Si es otro rol (Cajero, Contador, Almacenista): solo puede hacer clic en
+       los módulos donde su rol tenga el permiso de 'revisar' otorgado por el
+       Administrador en el Panel de Carpetas.
+     * Los módulos no permitidos se muestran con candado [🔒 Sin permiso] y
+       deshabilitados automáticamente.
+
+   - Módulos accesibles desde la Barra Lateral:
+     1. 📂 Panel de Carpetas y Permisos (/admin/carpetas)
+     2. 🛒 Punto de Venta / Facturación Fiscal (/pos)
+     3. 👥 Gestión de Usuarios y Accesos (/admin/usuarios)
+     4. 📦 Control de Inventario y Depósitos
+     5. 🏷️ Categorías de Productos
+     6. 🛍️ Catálogo de Productos y Códigos EAN-13
+     7. 💲 Lista de Precios y Costeo CPP
+     8. 🪙 Multimoneda y Tasas Oficiales (VES / USD)
+     9. 📊 Contabilidad y Asientos de Diario
+     10. 💼 Nómina y Recursos Humanos
+
+   - Características de Usabilidad:
+     * Botón de colapso [◀ / ▶] para maximizar la pantalla de facturación en el POS.
+     * Menú flotante responsivo para dispositivos móviles y tablets.
+     * Tarjeta inferior con el nombre del usuario activo, badge de rol y botón de logout.
+
+B) Módulo de Creación y Manejo de Usuarios (Administrador):
+   - URL:               http://127.0.0.1:8000/admin/usuarios
+   - Archivo Lógica:     app/Livewire/Admin/GestionUsuarios.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-usuarios.blade.php
+
+   - Funcionalidades:
+     * Formulario modal para crear nuevos usuarios con asignación directa de rol.
+     * Edición de nombres, correos y actualización opcional de contraseñas.
+     * Interruptor de activación/desactivación de cuentas con un solo clic.
+     * Regla de Seguridad: El usuario maestro 'Usuario0@usuario0.com' no puede
+       ser desactivado ni modificado por terceros.
+     * Trazabilidad total: cada usuario creado, editado o alternado queda
+       registrado en la tabla 'bitacoras_auditoria' con IP y fecha.
+===============================================================================
+
+
+9. ACTIVACIÓN Y ARQUITECTURA DE TODAS LAS CARPETAS Y MÓDULOS FUNCIONALES
+-------------------------------------------------------------------------------
+Se han desarrollado e integrado las interfaces operativas completas para cada
+una de las carpetas y módulos del ERP en Livewire 3:
+
+1. 🏷️ MÓDULO DE CATEGORÍAS DE PRODUCTOS
+   - URL:               http://127.0.0.1:8000/admin/categorias
+   - Archivo Lógica:     app/Livewire/Admin/GestionCategorias.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-categorias.blade.php
+   - Funciones:         Creación de categorías con código único, edición,
+                        activación/desactivación y conteo de productos asociados.
+
+2. 🛍️ MÓDULO DE PRODUCTOS, PRECIOS Y COSTOS
+   - URL:               http://127.0.0.1:8000/admin/productos
+   - Archivo Lógica:     app/Livewire/Admin/GestionProductos.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-productos.blade.php
+   - Funciones:         Catálogo completo con códigos de barra EAN-13,
+                        precios duales ($ USD y Bs. calculados con la tasa oficial),
+                        costos promedio ponderados (CPP), alícuotas de IVA (16%, 8%, 0%),
+                        stocks mínimos/máximos y asignación de stock inicial por almacén.
+
+3. 🪙 MÓDULO MULTIMONEDA Y TASAS DE CAMBIO
+   - URL:               http://127.0.0.1:8000/admin/monedas
+   - Archivo Lógica:     app/Livewire/Admin/GestionMonedas.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-monedas.blade.php
+   - Funciones:         Regulador central de la tasa del dólar oficial con fecha y
+                        fuente, histórico de cotizaciones diarias y activación o
+                        bloqueo de métodos de pago en el Punto de Venta (POS).
+
+4. 📦 MÓDULO DE CONTROL DE INVENTARIO, DEPÓSITOS Y KÁRDEX
+   - URL:               http://127.0.0.1:8000/admin/inventario
+   - Archivo Lógica:     app/Livewire/Admin/GestionInventario.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-inventario.blade.php
+   - Funciones:         Existencias por depósito/almacén físico, semáforo de stock
+                        (Óptimo, Stock Bajo, Agotado), registro de movimientos
+                        (Entrada, Salida, Traslados entre depósitos) y Kárdex continuo.
+
+5. 📊 MÓDULO DE CONTABILIDAD AUTOMATIZADA Y AUDITORÍA FISCAL
+   - URL:               http://127.0.0.1:8000/admin/contabilidad
+   - Archivo Lógica:     app/Livewire/Admin/GestionContabilidad.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-contabilidad.blade.php
+   - Funciones:         Pestaña 1: Árbol del Catálogo de Cuentas (5 niveles).
+                        Pestaña 2: Libro Diario con comprobantes automáticos de ventas
+                        y verificación estricta de partida doble (Debe = Haber).
+                        Pestaña 3: Bitácora Forense con captura de IP, usuario y datos.
+
+6. 💼 MÓDULO DE NÓMINA Y RECURSOS HUMANOS
+   - URL:               http://127.0.0.1:8000/admin/nomina
+   - Archivo Lógica:     app/Livewire/Admin/GestionNomina.php
+   - Archivo Plantilla:  resources/views/livewire/admin/gestion-nomina.blade.php
+   - Funciones:         Fichas completas de empleados (cédula, nombres, salario base,
+                        cargo, departamento, frecuencia quincenal/mensual, estado) y
+                        catálogo de asignaciones y retenciones legales (SSO, SPF, FAOV).
+
+Todos estos módulos están conectados directamente a la Barra Lateral (Sidebar)
+y al Panel de Carpetas, respetando la seguridad de roles y permisos granulares.
+===============================================================================
+
+
+10. CONTROL DEL PESO DE LA BASE DE DATOS Y GESTIÓN DE ESPACIO DE HOSTING
+-------------------------------------------------------------------------------
+Se ha incorporado al lado del logotipo 'ERP' de la barra lateral (Sidebar) un
+monitor en tiempo real del tamaño de la base de datos y del espacio remanente en
+el hosting asignado, evitando desbordamientos de cuota en servidores de producción:
+
+A) Servicio de Diagnóstico de Almacenamiento:
+   - Archivo Lógica: app/Services/ServicioBaseDatos.php
+   - Método:         ServicioBaseDatos::obtenerTamanoFormateado()
+   - Compatibilidad Multi-Motor:
+     * MySQL / MariaDB: Consulta directa a 'information_schema.TABLES' calculando
+       la suma exacta de datos e índices (SUM(data_length + index_length)) para
+       la base de datos activa.
+     * PostgreSQL: Consulta a la función interna 'pg_database_size(current_database())'.
+     * SQLite: Cálculo del tamaño físico en disco del archivo .sqlite con 'filesize()'.
+   - Parámetros calculados:
+     * bytes:           Peso bruto en bytes.
+     * formateado:      Texto legible para el usuario (B, KB, MB, GB).
+     * mb:              Peso en Megabytes redondeado.
+     * cuota_hosting_mb: Capacidad asignada para el plan de hosting (ej. 500 MB).
+     * espacio_libre_mb: Megabytes disponibles antes de llenar el límite permitido.
+     * porcentaje_uso:  Porcentaje utilizado (0% a 100%).
+     * motor:           Nombre del motor de base de datos activo (MYSQL, PGSQL, SQLITE).
+
+B) Componente Visual en la Barra Lateral (Sidebar):
+   - Archivo Plantilla: resources/views/components/barra-lateral.blade.php
+   - Ubicación: Directamente al lado del logotipo 'ERP' en la cabecera del menú.
+   - Elementos visuales integrados:
+     1. Badge con el peso de la base de datos: [💾 X.XX MB / 500MB] con fondo esmeralda.
+     2. Subtítulo técnico indicando el motor de datos y porcentaje de ocupación:
+        'Motor: MYSQL • X.X% usado'.
+     3. Barra de progreso visual con degradado inteligente según el nivel de ocupación:
+        - Verde Esmeralda / Índigo: Funcionamiento normal (< 60%).
+        - Ámbar: Advertencia de espacio medio (60% - 85%).
+        - Rojo Alerta: Riesgo crítico de llenado (> 85%).
+     4. Indicador del espacio libre restante en tiempo real: 'X MB libres'.
+     5. Modo Colapsado: Al contraer el menú lateral, se mantiene un micro-badge
+        [💾 X.XMB] centrado con tooltip explicativo al pasar el cursor.
+===============================================================================
+
+
+11. ACTIVACIÓN DEL MÓDULO INDEPENDIENTE DE PRECIOS, COSTOS Y MÁRGENES
+-------------------------------------------------------------------------------
+Se corrigió la navegación de la opción 'Precios y Costos' de la Barra Lateral y
+del Panel de Carpetas, creando su propio módulo administrativo dedicado con
+herramientas de nivel empresarial (estilo Saint Enterprise / A2 Softway):
+
+- URL del Módulo:     http://127.0.0.1:8000/admin/precios
+- Ruta con Nombre:    admin.precios
+- Archivo Lógica:     app/Livewire/Admin/GestionPrecios.php
+- Archivo Plantilla:  resources/views/livewire/admin/gestion-precios.blade.php
+- Permisos asociados: 'precios.revisar', 'precios.modificar', 'precios.auditar'
+
+A) Capacidades y Herramientas del Módulo:
+   1. Matriz Integral de Precios y Estructura de Costos:
+      * Costo Promedio Ponderado (CPP en $ USD y en Bolívares VES con tasa BCV).
+      * Margen de Utilidad Bruta (% sobre costo).
+      * Utilidad Unitaria estimada ($ USD y Bs. por unidad).
+      * Precio de Venta Base (Neto sin IVA en $ y Bs.).
+      * Alícuota fiscal de IVA (16% General, 8% Reducida, 0% Exento).
+      * Precio Final Fiscal (Con IVA incluido en $ y Bs.).
+
+   2. Semáforo Visual de Rentabilidad:
+      * 🟢 Margen Óptimo:   Mayor al 30% de rentabilidad.
+      * 🟡 Margen Moderado: Entre 15% y 30%.
+      * 🔴 Margen Crítico:  Menor o igual al 15% (alerta inmediata para compras).
+
+   3. Edición Individual Reactiva con Recálculo Bidireccional en Vivo:
+      * Al modificar el Costo o el Margen %, el sistema recalcula en tiempo real
+        el Precio Base Sugerido, el IVA y los precios finales en Bolívares.
+      * Si se escribe directamente un Precio Final deseado, el sistema calcula
+        de inmediato el Margen de Utilidad resultante.
+
+   4. Herramienta de Ajuste Masivo de Precios (Nivel Saint / A2):
+      * Permite aumentar o disminuir precios o costos por porcentaje (% masivo)
+        a todo el catálogo o filtrado por una categoría de producto específica.
+      * Opción de fijar un margen de ganancia estándar (ej. 35%) en bloque.
+      * Ejecución transaccional protegida contra fallos (DB Transaction).
+
+   5. Trazabilidad y Seguridad de Precios:
+      * Todo cambio individual o masivo queda asentado en la tabla
+        'bitacoras_auditoria' con el usuario responsable, IP y valores anteriores vs nuevos.
+      * Los usuarios sin permiso de modificación ('precios.modificar') solo
+        pueden consultar la lista en modo lectura.
+
+B) Conexión en el Ecosistema:
+   - 'resources/views/components/barra-lateral.blade.php': Opción 'Precios y Costos'
+     apunta a route('admin.precios') con indicador visual activo.
+   - 'app/Livewire/Admin/PanelCarpetas.php': Carpeta 'precios' enlazada a la nueva ruta.
+   - 'resources/views/livewire/admin/panel-carpetas.blade.php': Explorador modal con
+     resumen de márgenes y acceso directo al módulo completo.
+
+C) Corrección de Compatibilidad de Esquema SQL:
+   - Error Solucionado: SQLSTATE[42S22]: Column not found 'activa' in where clause.
+   - Causa: En la tabla 'categorias', el campo de estado booleano se denomina 'activo'
+     (masculino).
+   - Ajuste: En 'app/Livewire/Admin/GestionPrecios.php', se ajustó la consulta
+     a 'Categoria::where(\'activo\', true)->orderBy(\'nombre\')->get()'.
+===============================================================================
+
+
+12. EXPANSIÓN EMPRESARIAL FULL-STACK: BLOQUE 3 Y BLOQUE 4 (CICLO ERP COMPLETO)
+-------------------------------------------------------------------------------
+El sistema ha sido blindado, refactorizado y completado de extremo a extremo,
+incorporando los módulos empresariales de mayor envergadura bajo metodología
+100% Laravel 12 + Livewire 3.5 + Alpine.js + Tailwind CSS + Transacciones ACID:
+
+A) VISOR DE KÁRDEX CRONOLÓGICO Y TOMA FÍSICA DE INVENTARIO
+   - URL:        /admin/inventario
+   - Componente: app/Livewire/Admin/GestionInventario.php
+   - Vista:      resources/views/livewire/admin/gestion-inventario.blade.php
+   - Funciones:
+     * Pestaña Kárdex: Trazabilidad cronológica continua por producto, depósito
+       y rango de fechas. Registra movimientos: ENTRADA, SALIDA, VENTA,
+       ANULACION, TRASLADO y AJUSTE, con costo unitario y usuario responsable.
+     * Pestaña Toma Física / Auditoría: Permite capturar conteos físicos reales
+       en almacén, compara en vivo contra el stock del sistema, calcula mermas o
+       sobrantes y genera ajustes masivos transaccionales con bitácora.
+
+B) MÓDULO DE PROVEEDORES Y RETENCIONES FISCALES
+   - URL:        /admin/proveedores
+   - Componente: app/Livewire/Admin/GestionProveedores.php
+   - Vista:      resources/views/livewire/admin/gestion-proveedores.blade.php
+   - Modelo:     app/Models/Proveedor.php
+   - Funciones:  CRUD completo de proveedores (RIF J/G/V/E, razón social, contacto,
+                 teléfono, email, dirección, días de crédito y porcentaje de retención
+                 de IVA del 75% o 100% según condición de agente de retención).
+
+C) MÓDULO DE COMPRAS Y CUENTAS POR PAGAR (CxP)
+   - URL:        /admin/compras
+   - Componente: app/Livewire/Admin/GestionCompras.php
+   - Servicio:   app/Services/ServicioCompras.php
+   - Modelos:    app/Models/Compra.php, CuentaPorPagar.php, AbonoCuentaPorPagar.php
+   - Funciones:
+     * Carga de Facturas de Compra: Selección de proveedor, # factura y # control,
+       depósito receptor, condición CONTADO / CRÉDITO y tasa oficial BCV.
+     * Recálculo automático del Costo Promedio Ponderado (CPP) y último costo.
+     * Suma automática de existencias en 'inventario_depositos'.
+     * Asiento contable automático de compra (Debe: Inventario + IVA Crédito Fiscal,
+       Haber: Cuentas por Pagar Proveedores).
+     * Si es a crédito, genera la CuentaPorPagar e incrementa saldo del proveedor.
+     * Módulo de Cuentas por Pagar (CxP): Registro de abonos y cancelaciones
+       con método de pago y referencia bancaria.
+
+D) MÓDULO DE COBRANZAS Y CUENTAS POR COBRAR (CxC) CON DIFERENCIAL CAMBIARIO
+   - URL:        /admin/cobranzas
+   - Componente: app/Livewire/Admin/GestionCobranzas.php
+   - Servicio:   app/Services/ServicioCobranzas.php
+   - Modelos:    app/Models/CuentaPorCobrar.php, AbonoCuentaPorCobrar.php
+   - Funciones:
+     * Estado de cuenta detallado e individual por cliente (total facturado,
+       abonado y saldo pendiente).
+     * Reporte de Antigüedad de Saldos con semáforo KPI: Corriente/Vigente,
+       1-15 días, 16-30 días y más de 30 días de mora.
+     * Modal de Cobro Multimoneda ($ USD o Bs.): Calcula en tiempo real el
+       Diferencial Cambiario respecto a la tasa de emisión de la factura original
+       y asienta la ganancia (cuenta 4.2.01.01.001) o pérdida (cuenta 5.2.01.01.001)
+       respetando partida doble estricta.
+
+E) PRESUPUESTOS Y COTIZACIONES CONVERTIBLES A VENTA (POS)
+   - URL:        /admin/cotizaciones
+   - Componente: app/Livewire/Admin/GestionCotizaciones.php
+   - Vista:      resources/views/livewire/admin/gestion-cotizaciones.blade.php
+   - Modelos:    app/Models/Cotizacion.php, DetalleCotizacion.php
+   - Funciones:
+     * Emisión de cotizaciones con vigencia en días, tasa BCV y renglones de ítems.
+     * Modal de impresión tipo PDF formal para clientes.
+     * Botón 'Cargar en POS' y modal interactivo en 'resources/views/livewire/punto-venta.blade.php'
+       que importa los productos de la cotización directamente al carrito de compras
+       con un solo clic y asigna el cliente.
+
+F) LIQUIDACIÓN OPERATIVA DE NÓMINA Y RECIBOS INDIVIDUALES
+   - URL:        /admin/nomina
+   - Componente: app/Livewire/Admin/GestionNomina.php
+   - Servicio:   app/Services/ServicioNomina.php
+   - Funciones:
+     * Cálculo automático de conceptos de ley venezolana:
+       - Asignaciones: Sueldo básico, Cestaticket (Bono de Alimentación) y Horas Extras (recargo 50%).
+       - Deducciones de ley: SSO 4%, SPF / Paro Forzoso 0.5%, FAOV / Banavih 1%.
+     * Liquidación quincenal o mensual para nómina completa de empleados.
+     * Generación de comprobante contable consolidado de nómina.
+     * Recibo de pago individual imprimible con desglose de asignaciones,
+       deducciones y firmas legales de conformidad.
+
+G) CONTABILIDAD MANUAL, ESTADOS FINANCIEROS Y EXPORTACIÓN CSV
+   - URL:        /admin/contabilidad
+   - Componente: app/Livewire/Admin/GestionContabilidad.php
+   - Funciones:
+     * Catálogo de Cuentas: Modal para crear cuentas auxiliares jerárquicas (5 niveles).
+     * Formulario de Asiento Manual de Diario: Validación reactiva de partida doble
+       con bloqueo de guardado si existe descuadre entre Debe y Haber.
+     * Estados Financieros en Pantalla y Exportación a CSV:
+       - Balance de Comprobación: Sumas de débitos/créditos y saldos deudores/acreedores.
+       - Estado de Resultados (P&L): Ingresos menos costos y gastos -> Utilidad del Ejercicio.
+       - Balance General: Activo = Pasivo + Patrimonio.
+
+H) COMANDOS ARTISAN DE PRODUCCIÓN Y AUDITORÍA
+   - php artisan erp:verificar-integridad: Audita usuarios, licencia, partida doble,
+     inventario y facturación fiscal.
+   - php artisan erp:optimizar: Limpia y recompila las cachés de configuración,
+     rutas y vistas Blade para servidores de producción.
+
+I) OPTIMIZACIÓN UX DEL PUNTO DE VENTA (POS)
+   - Búsqueda tipo Select: Autocompletado compacto y estructurado bajo el campo de escaneo.
+     Presenta cada producto en una fila limpia con código, nombre, alícuotas, indicador
+     de stock local y precios en $ USD y Bs., agregando y cerrando con un clic o Enter.
+   - Vitrina estilo Modal [F6]: El catálogo visual de productos se desacopló del cuerpo
+     central del POS y se reubicó al lado del campo de escaneo como botón '🛍️ Vitrina'.
+     Al hacer clic, abre un modal con pestañas de categorías, existencias y atajos de adición.
+   - Resumen Fiscal Compacto: La columna derecha de liquidación fiscal se ajustó a un ancho
+     proporcional ('lg:w-72 xl:w-80'), otorgando el 75%-80% del ancho de pantalla a la tabla
+     de renglones y carrito de compra sin desbordamientos.
+
+J) BLOQUE 5: MINIMIZACIÓN DE BASE DE DATOS, NORMALIZACIÓN POR ID Y OPTIMIZACIÓN DE CONSULTAS
+   - Enums respaldados por enteros (BackedEnum: int):
+     * EstadoFacturaEnum: 1=PAGADA, 2=ANULADA, 3=PENDIENTE, 4=CONTINGENCIA.
+     * TipoMovimientoInventarioEnum: 1=ENTRADA, 2=SALIDA, 3=VENTA, 4=ANULACION, 5=TRASLADO, 6=AJUSTE.
+     * CondicionPagoEnum: 1=CONTADO, 2=CREDITO.
+     * EstadoCuentaEnum: 1=PENDIENTE, 2=PARCIAL, 3=PAGADA, 4=VENCIDA.
+     * ModuloSistemaEnum: 1=SISTEMA, 2=SEGURIDAD, 3=VENTAS, 4=FACTURACION, etc.
+   - Migración 31 ('2026_01_01_000031_bloque5_minimizacion_normalizacion_indices_db.php'):
+     * Normalización de 'modulo_id' en 'bitacoras_auditoria'.
+     * Normalización de 'condicion_pago_id' y 'estado_id' en 'facturas'.
+     * Normalización de 'estado_id' en 'cuentas_por_cobrar' y 'cuentas_por_pagar'.
+     * Normalización de 'tipo_movimiento_id' en 'movimientos_inventario'.
+   - Índices Compuestos Estratégicos:
+     * 'facturas(deposito_id, estado, fecha_emision)'
+     * 'detalles_factura(factura_id, producto_id)'
+     * 'movimientos_inventario(deposito_origen_id, created_at)'
+     * 'asientos_detalles(cuenta_contable_id, comprobante_diario_id)'
+   - Adelgazamiento de Bitácoras de Auditoría:
+     * Almacenamiento exclusivo del diferencial real ('array_diff_assoc') entre datos anteriores y nuevos.
+     * Recorte estricto de 'agente_usuario' a 120 caracteres para minimizar filas en InnoDB.
+   - Erradicación de 'SELECT *' en Componentes y Servicios:
+     * Proyecciones explícitas 'select([...])' y 'with([...])' en PuntoVenta, Dashboard,
+       GestionProductos, GestionInventario, GestionFacturas, GestionCompras,
+       GestionCobranzas y GestionContabilidad.
+   - Comando 'php artisan erp:compactar-bd':
+     * Purga de auditoría antigua (>90 días), sesiones (>7 días) y caché expirada.
+     * Desfragmentación física 'OPTIMIZE TABLE' (InnoDB) y 'VACUUM' (SQLite).
+     * Programado semanalmente los domingos a las 02:00 am en 'routes/console.php'.
+   - Monitor de Almacenamiento en 'ServicioBaseDatos.php' y 'erp:verificar-integridad':
+     * Top 5 tablas más pesadas en MB y filas.
+     * Detección de registros huérfanos sin clave foránea válida (100% íntegro).
+===============================================================================
