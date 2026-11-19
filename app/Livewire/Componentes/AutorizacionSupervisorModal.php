@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -21,11 +22,15 @@ class AutorizacionSupervisorModal extends Component
 {
     public bool $mostrarModal = false;
 
-    // Contexto de la acción solicitada
+    // Contexto de la acción solicitada blindado contra manipulación de cliente
+    #[Locked]
     public string $accion = '';
+    #[Locked]
     public string $tituloAccion = 'Autorización de Supervisor Requerida';
     public string $motivo = '';
+    #[Locked]
     public string $eventoExito = '';
+    #[Locked]
     public array $parametrosCallback = [];
 
     // Formulario de Aprobación
@@ -158,8 +163,8 @@ class AutorizacionSupervisorModal extends Component
             if (!empty($supervisor->pin_autorizacion)) {
                 $autorizado = $supervisor->verificarPinAutorizacion($this->pinIngresado);
             } else {
-                // Si el supervisor aún no ha configurado un PIN personal, permite usar los últimos dígitos o contraseña
-                $autorizado = Hash::check($this->pinIngresado, $supervisor->password) || $this->pinIngresado === '1234';
+                // Si el supervisor aún no ha configurado un PIN personal, valida directamente contra su contraseña
+                $autorizado = Hash::check($this->pinIngresado, $supervisor->password);
             }
         }
 

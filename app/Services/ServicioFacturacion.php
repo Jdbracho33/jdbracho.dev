@@ -400,8 +400,11 @@ class ServicioFacturacion
                 );
             }
 
-            // 3. Ajustar Cuentas por Cobrar si existía crédito
-            if ($cxc = CuentaPorCobrar::where('factura_id', $facturaOriginal->id)->first()) {
+            // 3. Ajustar Cuentas por Cobrar si existía crédito (con blindaje contra facturas con abonos aplicados)
+            if ($cxc = CuentaPorCobrar::where('factura_id', $facturaOriginal->id)->lockForUpdate()->first()) {
+                if ((float) $cxc->monto_abonado > 0.001 || (method_exists($cxc, 'abonos') && $cxc->abonos()->exists())) {
+                    throw new Exception("No se puede anular la factura {$facturaOriginal->numero_factura} porque posee abonos registrados en cuentas por cobrar por un monto de " . number_format($cxc->monto_abonado, 2) . " Bs. Debe revertir o anular los abonos antes de la anulación fiscal.");
+                }
                 Cliente::where('id', $facturaOriginal->cliente_id)->decrement('saldo_pendiente', $cxc->monto_restante);
                 $cxc->update(['estado' => 'ANULADA', 'monto_restante' => 0.00]);
             }

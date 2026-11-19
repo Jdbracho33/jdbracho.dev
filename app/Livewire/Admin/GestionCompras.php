@@ -13,6 +13,7 @@ use App\Services\ServicioCompras;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -44,6 +45,7 @@ class GestionCompras extends Component
 
     // Modal de Abono a Proveedor (CxP)
     public bool $mostrarModalAbono = false;
+    #[Locked]
     public ?int $cxpSeleccionadaId = null;
     public float $montoAbono = 0.0;
     public int $metodoPagoAbonoId = 1;
@@ -179,6 +181,11 @@ class GestionCompras extends Component
 
     public function procesarCompra(ServicioCompras $servicioCompras): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('compras.crear') && !$usuario->tienePermiso('compras.modificar'))) {
+            abort(403, 'No posee autorización para registrar facturas de compra.');
+        }
+
         $this->validate();
 
         try {
@@ -230,6 +237,11 @@ class GestionCompras extends Component
 
     public function procesarAbono(ServicioCompras $servicioCompras): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('compras.modificar') && !$usuario->tienePermiso('compras.revisar'))) {
+            abort(403, 'No posee autorización para registrar abonos a proveedores.');
+        }
+
         $this->validate([
             'cxpSeleccionadaId' => 'required|exists:cuentas_por_pagar,id',
             'montoAbono' => 'required|numeric|min:0.01',

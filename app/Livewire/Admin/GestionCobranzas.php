@@ -10,6 +10,7 @@ use App\Services\ServicioCobranzas;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -26,6 +27,7 @@ class GestionCobranzas extends Component
 
     // Modal de Abono de Cliente
     public bool $mostrarModalCobro = false;
+    #[Locked]
     public ?int $cxcSeleccionadaId = null;
     public float $montoAbono = 0.0;
     public string $monedaAbono = 'USD'; // 'USD' o 'BS'
@@ -35,6 +37,7 @@ class GestionCobranzas extends Component
     public ?string $notasCobro = null;
 
     // Modal / Vista de Estado de Cuenta de Cliente
+    #[Locked]
     public ?int $clienteEstadoCuentaId = null;
     public array $datosEstadoCuenta = [];
 
@@ -139,6 +142,11 @@ class GestionCobranzas extends Component
 
     public function procesarCobro(ServicioCobranzas $servicioCobranzas): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('ventas.revisar'))) {
+            abort(403, 'No posee autorización para procesar abonos o cobros de clientes.');
+        }
+
         $this->validate();
 
         try {

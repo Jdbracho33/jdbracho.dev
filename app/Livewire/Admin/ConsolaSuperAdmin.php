@@ -62,6 +62,14 @@ class ConsolaSuperAdmin extends Component
     public string $emailUsuario0 = '';
     public string $nuevoPasswordUsuario0 = '';
 
+    public function boot(): void
+    {
+        $usuario = Auth::user();
+        if (!$usuario || !$usuario->esSuperAdmin()) {
+            abort(403, 'Acceso denegado: Se requieren privilegios estrictos de Super Administrador.');
+        }
+    }
+
     public function mount(): void
     {
         $usuario = Auth::user();

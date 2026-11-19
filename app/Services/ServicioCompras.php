@@ -112,10 +112,9 @@ class ServicioCompras
                 'usuario_id' => $usuarioId,
             ]);
 
-            // 2. Correlativo para Kárdex
-            do {
-                $correlativoMov = 'MOV-C' . strtoupper(Str::random(7));
-            } while (MovimientoInventario::where('correlativo', $correlativoMov)->exists());
+            // 2. Correlativo Atómico para Kárdex
+            $datosCorrMov = CorrelativoFiscal::obtenerSiguienteCorrelativo('MOVIMIENTO_INVENTARIO');
+            $correlativoMov = $datosCorrMov['numero_documento'];
 
             $movimiento = MovimientoInventario::create([
                 'correlativo' => $correlativoMov,
@@ -326,17 +325,33 @@ class ServicioCompras
                 throw new Exception("La compra {$compra->numero_factura_proveedor} ya se encuentra anulada.");
             }
 
-            // 1. Revertir existencias de inventario
+            // 1. Revertir existencias de inventario con validación de existencia positiva
             foreach ($compra->detalles as $det) {
-                $stockDeposito = InventarioDeposito::obtenerOCrear($det->producto_id, $compra->deposito_id);
-                $stockDeposito->decrement('cantidad_disponible', (float) $det->cantidad);
+                $stockDeposito = InventarioDeposito::where('producto_id', $det->producto_id)
+                    ->where('deposito_id', $compra->deposito_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $disponible = $stockDeposito ? (float) $stockDeposito->cantidad_disponible : 0.0;
+                $requerido = (float) $det->cantidad;
+
+                if ($disponible < $requerido) {
+                    $nombreProd = $det->producto?->nombre ?? "Producto #{$det->producto_id}";
+                    throw new Exception("No se puede anular la compra {$compra->numero_factura_proveedor} porque el producto '{$nombreProd}' ya fue vendido o consumido y no cuenta con suficiente existencia en el depósito (disponible: {$disponible}, requerido: {$requerido}).");
+                }
+
+                $stockDeposito->decrement('cantidad_disponible', $requerido);
             }
 
-            // 2. Anular Cuenta por Pagar asociada si existe
-            if ($compra->cuentaPorPagar) {
-                $compra->cuentaPorPagar->update(['estado' => 'ANULADA']);
+            // 2. Anular Cuenta por Pagar asociada si existe (validando que no tenga abonos aplicados)
+            if ($cxp = $compra->cuentaPorPagar()->lockForUpdate()->first()) {
+                if ((float) $cxp->monto_abonado > 0.001 || (method_exists($cxp, 'abonos') && $cxp->abonos()->exists())) {
+                    throw new Exception("No se puede anular la compra {$compra->numero_factura_proveedor} porque la cuenta por pagar ya registra abonos o pagos efectuados al proveedor por " . number_format($cxp->monto_abonado, 2) . " Bs. Debe reversar los pagos primero.");
+                }
+                $montoRestanteCxp = (float) $cxp->monto_restante;
+                $cxp->update(['estado' => 'ANULADA', 'monto_restante' => 0.00]);
                 if ($compra->proveedor) {
-                    $compra->proveedor->decrement('saldo_pendiente', (float) $compra->cuentaPorPagar->monto_restante);
+                    $compra->proveedor()->lockForUpdate()->first()?->decrement('saldo_pendiente', $montoRestanteCxp);
                 }
             }
 

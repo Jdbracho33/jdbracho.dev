@@ -11,8 +11,10 @@ use App\Models\TasaCambio;
 use App\Services\ServicioTasaCambioApi;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 
@@ -37,6 +39,7 @@ class GestionMonedas extends Component
 
     // Modal Crear / Editar Método de Pago
     public bool $mostrarModalMetodo = false;
+    #[Locked]
     public ?int $metodoIdEdicion = null;
     public string $nombreMetodo = '';
     public string $codigoMetodo = '';
@@ -87,11 +90,20 @@ class GestionMonedas extends Component
         }
     }
 
+    private function verificarPermisoModificar(): void
+    {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('monedas.modificar') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar tasas, métodos de pago o monedas.');
+        }
+    }
+
     /**
      * Alternar el modo de actualización de tasa (Manual vs API).
      */
     public function cambiarModoTasa(string $nuevoModo): void
     {
+        $this->verificarPermisoModificar();
         $this->modoTasa = in_array($nuevoModo, ['manual', 'api']) ? $nuevoModo : 'manual';
 
         try {
@@ -109,7 +121,7 @@ class GestionMonedas extends Component
                 'mensaje' => $mensajeModo,
             ]);
         } catch (\Throwable $e) {
-            // Silencioso
+            Log::warning('Error en cambiarModoTasa: ' . $e->getMessage());
         }
     }
 
@@ -118,6 +130,7 @@ class GestionMonedas extends Component
      */
     public function toggleAutoActualizar(): void
     {
+        $this->verificarPermisoModificar();
         $this->autoActualizarTasa = !$this->autoActualizarTasa;
 
         try {
@@ -133,7 +146,7 @@ class GestionMonedas extends Component
                     : 'Actualización automática diaria desactivada.',
             ]);
         } catch (\Throwable $e) {
-            // Silencioso
+            Log::warning('Error en toggleAutoActualizar: ' . $e->getMessage());
         }
     }
 
@@ -176,6 +189,7 @@ class GestionMonedas extends Component
      */
     public function sincronizarDirectoApi(): void
     {
+        $this->verificarPermisoModificar();
         $this->consultandoApi = true;
 
         $resultado = ServicioTasaCambioApi::sincronizarTasaBcv(Auth::id(), true);
@@ -205,6 +219,7 @@ class GestionMonedas extends Component
      */
     public function consultarEuroApi(): void
     {
+        $this->verificarPermisoModificar();
         $monedaEur = Moneda::where('codigo', 'EUR')->first();
         if (!$monedaEur) {
             $this->dispatch('alerta', [
@@ -240,6 +255,7 @@ class GestionMonedas extends Component
 
     public function actualizarTasa(): void
     {
+        $this->verificarPermisoModificar();
         $this->validate([
             'nuevaTasa' => 'required|numeric|min:0.0001',
             'fuente' => 'required|min:3',
@@ -325,6 +341,7 @@ class GestionMonedas extends Component
 
     public function guardarMetodoPago(): void
     {
+        $this->verificarPermisoModificar();
         $this->validate([
             'nombreMetodo' => 'required|min:3|max:80',
             'monedaIdMetodo' => 'nullable|exists:monedas,id',
@@ -391,6 +408,7 @@ class GestionMonedas extends Component
 
     public function alternarMetodoPago(int $id): void
     {
+        $this->verificarPermisoModificar();
         $metodo = MetodoPago::findOrFail($id);
         $metodo->activo = !$metodo->activo;
         $metodo->save();
@@ -403,6 +421,7 @@ class GestionMonedas extends Component
 
     public function eliminarMetodoPago(int $id): void
     {
+        $this->verificarPermisoModificar();
         $metodo = MetodoPago::findOrFail($id);
 
         // Verificar si tiene pagos vinculados en facturas o compras
@@ -451,6 +470,7 @@ class GestionMonedas extends Component
 
     public function guardarMoneda(): void
     {
+        $this->verificarPermisoModificar();
         $this->validate([
             'nuevaMonedaCodigo' => 'required|string|size:3|unique:monedas,codigo',
             'nuevaMonedaNombre' => 'required|string|min:2|max:50',

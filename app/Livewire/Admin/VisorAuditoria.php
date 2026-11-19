@@ -7,6 +7,7 @@ use App\Models\Usuario;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -26,6 +27,7 @@ class VisorAuditoria extends Component
 
     // Modal de Inspección Forense Detallada
     public bool $mostrarModalDetalle = false;
+    #[Locked]
     public ?int $logSeleccionadoId = null;
 
     public function mount(): void
@@ -83,7 +85,7 @@ class VisorAuditoria extends Component
 
     public function render()
     {
-        $query = AuditLog::with(['usuario', 'autorizadoPor'])->orderByDesc('id');
+        $query = AuditLog::with(['usuario:id,nombre,email', 'autorizadoPor:id,nombre,email'])->orderByDesc('id');
 
         if (trim($this->busqueda) !== '') {
             $term = trim($this->busqueda);
@@ -120,7 +122,7 @@ class VisorAuditoria extends Component
             $query->whereDate('created_at', '<=', $this->fechaHasta);
         }
 
-        $logSeleccionado = $this->logSeleccionadoId ? AuditLog::with(['usuario', 'autorizadoPor'])->find($this->logSeleccionadoId) : null;
+        $logSeleccionado = $this->logSeleccionadoId ? AuditLog::with(['usuario:id,nombre,email', 'autorizadoPor:id,nombre,email'])->find($this->logSeleccionadoId) : null;
 
         $usuariosFiltro = collect();
         $modelosDisponibles = collect();
@@ -133,7 +135,7 @@ class VisorAuditoria extends Component
             }
 
             if (Schema::hasTable('usuarios')) {
-                $usuariosFiltro = Usuario::orderBy('nombre')->get();
+                $usuariosFiltro = Usuario::select(['id', 'nombre', 'email'])->orderBy('nombre')->get();
             }
         } catch (\Throwable $e) {
             // Tolerante en entornos sin base de datos activa

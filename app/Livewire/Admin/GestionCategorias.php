@@ -6,6 +6,7 @@ use App\Models\BitacoraAuditoria;
 use App\Models\Categoria;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 
@@ -14,6 +15,7 @@ class GestionCategorias extends Component
 {
     public string $busqueda = '';
     public bool $mostrarModal = false;
+    #[Locked]
     public ?int $categoriaIdEdicion = null;
 
     #[Rule('required|min:2|max:30', message: 'El código debe tener entre 2 y 30 caracteres.')]
@@ -56,6 +58,11 @@ class GestionCategorias extends Component
 
     public function guardarCategoria(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('categorias.modificar') && !$usuario->tienePermiso('categorias.crear'))) {
+            abort(403, 'No posee autorización para crear o modificar categorías.');
+        }
+
         if ($this->categoriaIdEdicion) {
             $this->validate([
                 'codigo' => 'required|min:2|max:30|unique:categorias,codigo,' . $this->categoriaIdEdicion,
@@ -102,6 +109,11 @@ class GestionCategorias extends Component
 
     public function alternarEstado(int $id): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('categorias.modificar'))) {
+            abort(403, 'No posee autorización para cambiar el estado de categorías.');
+        }
+
         $cat = Categoria::findOrFail($id);
         $cat->activo = !$cat->activo;
         $cat->save();

@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -35,8 +36,11 @@ class PosRestaurante extends Component
     public string $modoVista = 'salon';
 
     // Salón y Mesas
+    #[Locked]
     public ?int $zonaSeleccionadaId = null;
+    #[Locked]
     public ?int $mesaSeleccionadaId = null;
+    #[Locked]
     public ?int $comandaActivaId = null;
 
     // Catálogo y Búsqueda de Platos en Comanda
@@ -510,9 +514,28 @@ class PosRestaurante extends Component
         $monedaBase = Moneda::obtenerMonedaBase();
         $monedaDivisa = Moneda::obtenerMonedaDivisa();
 
+        $metodoDivisa = MetodoPago::where('codigo', 'DIVISAS_USD')
+            ->orWhere('codigo', 'EFECTIVO_DIVISA')
+            ->orWhere('nombre', 'like', '%DIVISA%')
+            ->first() ?? MetodoPago::first();
+
+        $metodoEfectivoBs = MetodoPago::where('codigo', 'EFECTIVO_BS')
+            ->orWhere('codigo', 'EFECTIVO_LOCAL')
+            ->orWhere('nombre', 'like', '%EFECTIVO%BS%')
+            ->first() ?? MetodoPago::first();
+
+        $metodoPagoMovil = MetodoPago::where('codigo', 'PAGO_MOVIL')
+            ->orWhere('nombre', 'like', '%PAGO%MOVIL%')
+            ->first() ?? MetodoPago::first();
+
+        $metodoPuntoVenta = MetodoPago::where('codigo', 'PUNTO_DE_VENTA')
+            ->orWhere('codigo', 'PUNTO_VENTA')
+            ->orWhere('nombre', 'like', '%PUNTO%')
+            ->first() ?? MetodoPago::first();
+
         if ($this->montoDivisasUsd > 0) {
             $pagosPayload[] = [
-                'metodo_pago_id' => 2, // DIVISAS_USD
+                'metodo_pago_id' => $metodoDivisa?->id ?? 2,
                 'moneda_id' => $monedaDivisa?->id ?? 2,
                 'monto_en_moneda' => $this->montoDivisasUsd,
                 'monto_equivalente_base' => round($this->montoDivisasUsd * $tasaCambio, 2),
@@ -525,7 +548,7 @@ class PosRestaurante extends Component
 
         if ($this->montoEfectivoBs > 0) {
             $pagosPayload[] = [
-                'metodo_pago_id' => 1, // EFECTIVO_BS
+                'metodo_pago_id' => $metodoEfectivoBs?->id ?? 1,
                 'moneda_id' => $monedaBase?->id ?? 1,
                 'monto_en_moneda' => $this->montoEfectivoBs,
                 'monto_equivalente_base' => $this->montoEfectivoBs,
@@ -538,7 +561,7 @@ class PosRestaurante extends Component
 
         if ($this->montoPagoMovilBs > 0) {
             $pagosPayload[] = [
-                'metodo_pago_id' => 3, // PAGO_MOVIL
+                'metodo_pago_id' => $metodoPagoMovil?->id ?? 3,
                 'moneda_id' => $monedaBase?->id ?? 1,
                 'monto_en_moneda' => $this->montoPagoMovilBs,
                 'monto_equivalente_base' => $this->montoPagoMovilBs,
@@ -551,7 +574,7 @@ class PosRestaurante extends Component
 
         if ($this->montoPuntoVentaBs > 0) {
             $pagosPayload[] = [
-                'metodo_pago_id' => 4, // PUNTO_DE_VENTA
+                'metodo_pago_id' => $metodoPuntoVenta?->id ?? 4,
                 'moneda_id' => $monedaBase?->id ?? 1,
                 'monto_en_moneda' => $this->montoPuntoVentaBs,
                 'monto_equivalente_base' => $this->montoPuntoVentaBs,
@@ -565,7 +588,7 @@ class PosRestaurante extends Component
         // Si no ingresó ningún monto específico, pagar 100% en divisa
         if (empty($pagosPayload)) {
             $pagosPayload[] = [
-                'metodo_pago_id' => 2,
+                'metodo_pago_id' => $metodoDivisa?->id ?? 2,
                 'moneda_id' => $monedaDivisa?->id ?? 2,
                 'monto_en_moneda' => $totalUsd,
                 'monto_equivalente_base' => $totalBs,

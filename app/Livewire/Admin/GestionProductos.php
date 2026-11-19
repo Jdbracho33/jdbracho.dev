@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -28,6 +29,7 @@ class GestionProductos extends Component
     public string $busqueda = '';
     public string $filtroCategoria = '';
     public bool $mostrarModal = false;
+    #[Locked]
     public ?int $productoIdEdicion = null;
 
     // Subida y almacenamiento de imagen
@@ -750,6 +752,11 @@ class GestionProductos extends Component
 
     public function guardarProducto(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('productos.modificar') && !$usuario->tienePermiso('productos.crear'))) {
+            abort(403, 'No posee autorización para crear o modificar productos.');
+        }
+
         // 1. Procesar subida de archivo local de imagen si se adjuntó
         if ($this->archivoImagen) {
             $this->validate([

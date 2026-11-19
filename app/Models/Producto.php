@@ -93,6 +93,27 @@ class Producto extends Model
         return $this->hasMany(DetalleFactura::class, 'producto_id');
     }
 
+    public function detallesCompra(): HasMany
+    {
+        return $this->hasMany(DetalleCompra::class, 'producto_id');
+    }
+
+    public function detallesMovimientosInventario(): HasMany
+    {
+        return $this->hasMany(DetalleMovimientoInventario::class, 'producto_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Producto $producto) {
+            if ($producto->detallesFactura()->exists() 
+                || $producto->detallesCompra()->exists() 
+                || $producto->detallesMovimientosInventario()->exists()) {
+                throw new \Exception("No se puede eliminar el producto '{$producto->nombre}' porque posee movimientos históricos registrados en el sistema (facturas, compras o kárdex). Debe desactivarlo en su lugar para preservar la integridad contable y fiscal.");
+            }
+        });
+    }
+
     public function lotes(): HasMany
     {
         return $this->hasMany(ProductoLote::class, 'producto_id');

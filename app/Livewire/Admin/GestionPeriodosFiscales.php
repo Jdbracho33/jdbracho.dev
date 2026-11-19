@@ -12,6 +12,7 @@ use DomainException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -21,11 +22,13 @@ class GestionPeriodosFiscales extends Component
 
     // Modal de Cierre de Período
     public bool $mostrarModalCierre = false;
+    #[Locked]
     public ?int $mesCierre = null;
     public string $observacionesCierre = '';
 
     // Modal de Reapertura (Exclusivo Super Administrador)
     public bool $mostrarModalReapertura = false;
+    #[Locked]
     public ?int $mesReapertura = null;
     public string $motivoReapertura = '';
 
@@ -75,6 +78,11 @@ class GestionPeriodosFiscales extends Component
      */
     public function ejecutarCierre(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tieneRol('Contador') && !$usuario->tienePermiso('contabilidad.cerrar_periodo'))) {
+            abort(403, 'No posee autorización para ejecutar cierres de períodos fiscales.');
+        }
+
         if (!$this->mesCierre) {
             return;
         }
@@ -148,6 +156,10 @@ class GestionPeriodosFiscales extends Component
      */
     public function ejecutarReapertura(): void
     {
+        if (!Auth::user()?->esSuperAdmin()) {
+            abort(403, 'Acceso denegado: Únicamente el Super Administrador posee autorización para reabrir un período cerrado.');
+        }
+
         if (!$this->mesReapertura) {
             return;
         }

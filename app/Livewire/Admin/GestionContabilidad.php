@@ -12,6 +12,7 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -28,6 +29,7 @@ class GestionContabilidad extends Component
     public string $busquedaAsiento = '';
 
     // Detalle de Comprobante seleccionado para inspección
+    #[Locked]
     public ?int $comprobanteSeleccionadoId = null;
 
     // Modal para Crear Nueva Cuenta Contable
@@ -96,6 +98,11 @@ class GestionContabilidad extends Component
 
     public function guardarCuenta(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('contabilidad.modificar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar el catálogo contable.');
+        }
+
         $this->validate([
             'nuevaCuentaCodigo' => 'required|string|max:40|unique:cuentas_contables,codigo',
             'nuevaCuentaNombre' => 'required|string|max:120',
@@ -189,6 +196,11 @@ class GestionContabilidad extends Component
 
     public function guardarAsientoManual(ContabilidadAutomaticaService $contabilidadService): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('contabilidad.asientos'))) {
+            abort(403, 'Acción denegada: no posee permisos para registrar asientos contables.');
+        }
+
         $this->validate([
             'asientoFecha' => 'required|date',
             'asientoConcepto' => 'required|string|min:5|max:200',

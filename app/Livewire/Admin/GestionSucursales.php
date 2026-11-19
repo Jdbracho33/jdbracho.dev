@@ -8,8 +8,10 @@ use App\Models\Deposito;
 use App\Models\InventarioDeposito;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -28,6 +30,7 @@ class GestionSucursales extends Component
     public bool $mostrarModalDetalle = false;
 
     // Formulario de Sucursal
+    #[Locked]
     public ?int $sucursalIdEdicion = null;
     public string $codigo = '';
     public string $nombre = '';
@@ -40,6 +43,7 @@ class GestionSucursales extends Component
     public bool $activo = true;
 
     // Ficha de Detalle
+    #[Locked]
     public ?int $sucursalDetalleId = null;
     public ?Deposito $sucursalDetalle = null;
     public int $totalSkusDetalle = 0;
@@ -91,7 +95,9 @@ class GestionSucursales extends Component
             Deposito::asegurarColumnasSucursal();
             Usuario::asegurarColumnaDepositoId();
             Caja::asegurarTablaExiste();
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error en mount de GestionSucursales: ' . $e->getMessage());
+        }
     }
 
     public function updatingBusqueda(): void
@@ -133,7 +139,9 @@ class GestionSucursales extends Component
                 ['sucursal_anterior_id' => $usuario->deposito_id],
                 ['sucursal_nueva_id' => $sucursal->id, 'nombre' => $sucursal->nombre]
             );
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error registrando auditoría en seleccionarComoMiSucursal: ' . $e->getMessage());
+        }
 
         $this->mensajeExito = "¡Excelente! Has seleccionado la sucursal '{$sucursal->nombre}' ({$sucursal->codigo}) como tu sucursal activa de trabajo.";
         $this->dispatch('alerta', [
@@ -194,6 +202,11 @@ class GestionSucursales extends Component
      */
     public function guardarSucursal(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar sucursales.');
+        }
+
         $this->validate();
 
         $datosAnteriores = null;
@@ -231,7 +244,9 @@ class GestionSucursales extends Component
                 $datosAnteriores,
                 $sucursal->toArray()
             );
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error registrando auditoría en guardarSucursal: ' . $e->getMessage());
+        }
 
         $this->mostrarModal = false;
         $this->mensajeExito = $this->sucursalIdEdicion
@@ -249,6 +264,11 @@ class GestionSucursales extends Component
      */
     public function alternarEstado(int $id): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar sucursales.');
+        }
+
         $sucursal = Deposito::findOrFail($id);
 
         if ($sucursal->activo && $sucursal->es_principal) {
@@ -290,6 +310,7 @@ class GestionSucursales extends Component
             $this->totalUnidadesDetalle = (float) (InventarioDeposito::where('deposito_id', $id)
                 ->sum('cantidad_disponible') ?? 0.0);
         } catch (\Throwable $e) {
+            Log::warning('Error consultando stock detalle sucursal: ' . $e->getMessage());
             $this->totalSkusDetalle = 0;
             $this->totalUnidadesDetalle = 0.0;
         }

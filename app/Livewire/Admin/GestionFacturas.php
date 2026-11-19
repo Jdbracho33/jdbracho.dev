@@ -16,8 +16,10 @@ use App\Models\Vendedor;
 use App\Services\ServicioFacturacion;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -40,6 +42,7 @@ class GestionFacturas extends Component
     public ?int $filtroCajaId = null;
 
     // Factura seleccionada para visualización e impresión previa
+    #[Locked]
     public ?int $facturaSeleccionadaId = null;
     public bool $mostrarModalVisualizar = false;
 
@@ -48,11 +51,17 @@ class GestionFacturas extends Component
 
     // Modal de Anulación de Factura / Nota de Crédito Fiscal
     public bool $mostrarModalAnulacion = false;
+    #[Locked]
     public ?int $facturaParaAnularId = null;
+    #[Locked]
     public string $facturaParaAnularNumero = '';
+    #[Locked]
     public string $facturaParaAnularControl = '';
+    #[Locked]
     public float $facturaParaAnularTotalBs = 0.00;
+    #[Locked]
     public float $facturaParaAnularTotalUsd = 0.00;
+    #[Locked]
     public string $facturaParaAnularCliente = '';
     public string $motivoAnulacion = '';
     public string $pinSupervisorAnulacion = '';
@@ -60,6 +69,7 @@ class GestionFacturas extends Component
     // --- Módulo Especial: Comprobantes de Retención de IVA (14 caracteres) ---
     public bool $mostrarModalCrearRetencion = false;
     public bool $mostrarModalVerRetencion = false;
+    #[Locked]
     public ?int $retencionSeleccionadaId = null;
 
     public ?int $retProveedorId = null;
@@ -75,6 +85,7 @@ class GestionFacturas extends Component
     // --- Módulo Especial: Boletos Aéreos / Transporte (14 caracteres) ---
     public bool $mostrarModalCrearBoleto = false;
     public bool $mostrarModalVerBoleto = false;
+    #[Locked]
     public ?int $boletoSeleccionadoId = null;
 
     public string $bolPrefijoAerolinea = '044'; // 3 dígitos
@@ -256,15 +267,16 @@ class GestionFacturas extends Component
             })
             ->get()
             ->first(function ($u) {
-                return Hash::check($this->pinSupervisorAnulacion, $u->password)
-                    || $this->pinSupervisorAnulacion === 'Usuario0'
-                    || $this->pinSupervisorAnulacion === 'admin123'
-                    || $this->pinSupervisorAnulacion === '1234';
+                if (!empty($u->pin_autorizacion) && $u->verificarPinAutorizacion($this->pinSupervisorAnulacion)) {
+                    return true;
+                }
+                return Hash::check($this->pinSupervisorAnulacion, $u->password);
             });
 
         if (!$supervisor) {
             if ($usuario->esSuperAdmin() || $usuario->tieneRol('Administrador')) {
-                if (Hash::check($this->pinSupervisorAnulacion, $usuario->password)) {
+                if ((!empty($usuario->pin_autorizacion) && $usuario->verificarPinAutorizacion($this->pinSupervisorAnulacion))
+                    || Hash::check($this->pinSupervisorAnulacion, $usuario->password)) {
                     $supervisor = $usuario;
                 }
             }
@@ -352,6 +364,15 @@ class GestionFacturas extends Component
 
     public function guardarRetencion(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('ventas.auditar'))) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'No posee autorización para emitir comprobantes de retención.',
+            ]);
+            return;
+        }
+
         ComprobanteRetencion::asegurarTablaExiste();
 
         $this->validate([
@@ -447,6 +468,15 @@ class GestionFacturas extends Component
 
     public function guardarBoleto(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('ventas.auditar'))) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'No posee autorización para emitir boletos aéreos o de transporte.',
+            ]);
+            return;
+        }
+
         BoletoAereo::asegurarTablaExiste();
 
         $this->validate([
@@ -752,7 +782,9 @@ class GestionFacturas extends Component
         $proveedores = collect();
         try {
             $proveedores = Proveedor::select(['id', 'nombre_razon_social', 'numero_documento', 'activo'])->where('activo', true)->orderBy('nombre_razon_social')->get();
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error al cargar proveedores en GestionFacturas: ' . $e->getMessage());
+        }
 
         return view('livewire.admin.gestion-facturas', [
             'facturas' => $facturas,

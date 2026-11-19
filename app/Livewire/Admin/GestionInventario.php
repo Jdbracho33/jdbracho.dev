@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\BitacoraAuditoria;
+use App\Models\CorrelativoFiscal;
 use App\Models\Deposito;
 use App\Models\DetalleMovimientoInventario;
 use App\Models\InventarioDeposito;
@@ -11,6 +12,7 @@ use App\Models\Producto;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -45,6 +47,7 @@ class GestionInventario extends Component
 
     // Calculadora para sumar mercancía existente
     public bool $mostrarCalculadoraStock = false;
+    #[Locked]
     public ?int $productoStockId = null;
     public ?string $productoStockNombre = '';
     public ?string $productoStockCodigo = '';
@@ -62,6 +65,7 @@ class GestionInventario extends Component
 
     // Modal Multisucursal: Existencias en Red de Sucursales
     public bool $mostrarModalStockMultisucursal = false;
+    #[Locked]
     public ?int $productoMultisucursalId = null;
 
     public function consultarStockMultisucursal(int $productoId): void
@@ -154,6 +158,11 @@ class GestionInventario extends Component
 
     public function procesarSumaStock(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('inventario.modificar') && !$usuario->tienePermiso('inventario.ajustar'))) {
+            abort(403, 'No posee autorización para modificar existencias de inventario.');
+        }
+
         if (!$this->productoStockId) return;
 
         $this->validate([
@@ -173,10 +182,9 @@ class GestionInventario extends Component
             $inventario->increment('cantidad_disponible', $cantidadSumar);
             $stockNuevo = $stockAnterior + $cantidadSumar;
 
-            // Registrar movimiento de inventario / kárdex
-            do {
-                $correlativo = 'MOV-' . strtoupper(\Illuminate\Support\Str::random(8));
-            } while (MovimientoInventario::where('correlativo', $correlativo)->exists());
+            // Registrar movimiento de inventario / kárdex de forma atómica
+            $datosCorr = CorrelativoFiscal::obtenerSiguienteCorrelativo('MOVIMIENTO_INVENTARIO');
+            $correlativo = $datosCorr['numero_documento'];
 
             $mov = MovimientoInventario::create([
                 'correlativo' => $correlativo,
@@ -254,34 +262,35 @@ class GestionInventario extends Component
 
     public function procesarMovimiento(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('inventario.modificar') && !$usuario->tienePermiso('inventario.ajustar'))) {
+            abort(403, 'No posee autorización para realizar movimientos de inventario.');
+        }
+
         $this->validate([
             'productoIdMovimiento' => 'required|exists:productos,id',
             'cantidadMovimiento' => 'required|numeric|min:0.01',
             'motivoMovimiento' => 'required|min:3',
         ]);
 
-        DB::transaction(function () {
-            $producto = Producto::with('unidadMedida')->lockForUpdate()->findOrFail($this->productoIdMovimiento);
-            $cantidad = (float) $this->cantidadMovimiento;
+        try {
+            DB::transaction(function () {
+                $producto = Producto::with('unidadMedida')->lockForUpdate()->findOrFail($this->productoIdMovimiento);
+                $cantidad = (float) $this->cantidadMovimiento;
 
-            $stockOrigen = InventarioDeposito::obtenerOCrear($producto->id, (int) $this->depositoSeleccionadoId);
+                $stockOrigen = InventarioDeposito::obtenerOCrear($producto->id, (int) $this->depositoSeleccionadoId);
 
-            if (in_array($this->tipoMovimiento, ['SALIDA', 'TRASLADO'])) {
-                if ($stockOrigen->cantidad_disponible < $cantidad) {
-                    $this->dispatch('alerta', [
-                        'tipo' => 'error',
-                        'mensaje' => "Stock insuficiente en depósito origen. Disponible: {$stockOrigen->cantidad_disponible}",
-                    ]);
-                    return;
+                if (in_array($this->tipoMovimiento, ['SALIDA', 'TRASLADO'])) {
+                    if ($stockOrigen->cantidad_disponible < $cantidad) {
+                        throw new Exception("Stock insuficiente en depósito origen. Disponible: {$stockOrigen->cantidad_disponible}");
+                    }
                 }
-            }
 
-            // Registrar Movimiento de Cabecera con correlativo único garantizado (evita UniqueConstraintViolationException)
-            do {
-                $correlativo = 'MOV-' . strtoupper(\Illuminate\Support\Str::random(8));
-            } while (MovimientoInventario::where('correlativo', $correlativo)->exists());
+                // Registrar Movimiento de Cabecera con correlativo único atómico
+                $datosCorr = CorrelativoFiscal::obtenerSiguienteCorrelativo('MOVIMIENTO_INVENTARIO');
+                $correlativo = $datosCorr['numero_documento'];
 
-            $mov = MovimientoInventario::create([
+                $mov = MovimientoInventario::create([
                 'correlativo' => $correlativo,
                 'tipo_movimiento' => $this->tipoMovimiento,
                 'deposito_origen_id' => $this->depositoSeleccionadoId,
@@ -338,6 +347,12 @@ class GestionInventario extends Component
                 'mensaje' => "Movimiento de {$this->tipoMovimiento} ({$cantidad} {$producto->unidadMedida->abreviatura}) procesado exitosamente.",
             ]);
         });
+        } catch (\Throwable $e) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function cambiarPestana(string $pestana): void

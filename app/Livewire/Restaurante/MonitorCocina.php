@@ -8,6 +8,7 @@ use App\Models\Empresa;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -18,6 +19,7 @@ class MonitorCocina extends Component
 
     // Modal de Ticket Térmico de Comanda para Cocina
     public bool $modalImpresionVisible = false;
+    #[Locked]
     public ?int $comandaImpresionId = null;
     public string $formatoTicket = '80mm'; // '58mm' o '80mm'
 

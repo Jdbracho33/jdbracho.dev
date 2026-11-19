@@ -14,7 +14,7 @@
      @alerta.window="mostrarAlerta($event.detail.mensaje, $event.detail.tipo)"
      @imprimir-factura.window="setTimeout(() => { window.print(); }, 350)"
      @imprimir-cierre.window="setTimeout(() => { window.print(); }, 350)"
-     @abrir-gaveta.window="console.log('⚡ Pulso de apertura RJ11 enviado a la gaveta')"
+     @abrir-gaveta.window="/* Pulso de apertura RJ11 a gaveta de dinero */"
      @keydown.window.f2.prevent="$refs.inputBusqueda.focus()"
      @keydown.window.f3.prevent="$wire.abrirConsultadorPrecio()"
      @keydown.window.f4.prevent="$wire.abrirCobro()"
@@ -2090,7 +2090,8 @@
                         </button>
                         <button type="button" 
                                 wire:click="guardarNuevoVendedor" 
-                                class="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-600/30 transition flex items-center space-x-1.5 cursor-pointer">
+                                wire:loading.attr="disabled"
+                                class="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-black rounded-xl text-xs shadow-lg shadow-amber-600/30 transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50">
                             <span>Guardar y Asignar Vendedor</span>
                         </button>
                     </div>
@@ -2161,7 +2162,8 @@
                         </button>
                         <button type="button" 
                                 wire:click="guardarNuevaCaja" 
-                                class="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-sky-600/30 transition flex items-center space-x-1.5 cursor-pointer">
+                                wire:loading.attr="disabled"
+                                class="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-sky-600/30 transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50">
                             <span>Guardar y Seleccionar Caja</span>
                         </button>
                     </div>
@@ -2382,7 +2384,8 @@
                         <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
                             <button type="button" 
                                     wire:click="procesarCierreCaja('PARCIAL_CORTE_X')"
-                                    class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition flex items-center space-x-1.5 cursor-pointer">
+                                    wire:loading.attr="disabled"
+                                    class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50">
                                 <span>📄 Imprimir Corte X Parcial</span>
                             </button>
 
@@ -2498,8 +2501,9 @@
 
                                 <button type="button" 
                                         wire:click="procesarCierreCaja('DEFINITIVO_CIERRE_Z')"
+                                        wire:loading.attr="disabled"
                                         wire:confirm="¿Está seguro de que desea emitir el CIERRE Z DEFINITIVO de esta caja? Esto cerrará la jornada activa."
-                                        class="px-6 py-3 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-black text-xs rounded-xl shadow-xl shadow-rose-600/30 transition flex items-center space-x-2 cursor-pointer">
+                                        class="px-6 py-3 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-black text-xs rounded-xl shadow-xl shadow-rose-600/30 transition flex items-center space-x-2 cursor-pointer disabled:opacity-50">
                                     <span>🔒 CONFIRMAR CIERRE Z DEFINITIVO</span>
                                 </button>
                             </div>

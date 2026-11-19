@@ -31,6 +31,14 @@ class PanelCarpetas extends Component
     // Edición rápida de tasa de cambio desde la carpeta de monedas
     public float $nuevaTasaDolar = 45.5000;
 
+    public function boot(): void
+    {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador'))) {
+            abort(403, 'Acción denegada: no posee permisos de acceso a la gestión de carpetas.');
+        }
+    }
+
     public function mount(): void
     {
         // Verificar que el usuario tenga rol de Administrador o Super Administrador
@@ -178,6 +186,11 @@ class PanelCarpetas extends Component
     public function alternarPermiso(string $carpetaClave, string $accion): void
     {
         $rol = Rol::findOrFail($this->rolSeleccionadoId);
+        $operador = Auth::user();
+        if ($rol->nombre === 'Super Administrador' && !$operador->esSuperAdmin()) {
+            abort(403, 'Solo un Super Administrador puede modificar los permisos del rol Super Administrador.');
+        }
+
         $clavePermiso = "{$carpetaClave}.{$accion}";
 
         $permiso = Permiso::firstOrCreate(
@@ -252,6 +265,11 @@ class PanelCarpetas extends Component
      */
     public function actualizarTasaCambio(): void
     {
+        $operador = Auth::user();
+        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('monedas.modificar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar la tasa cambiaria.');
+        }
+
         if ($this->nuevaTasaDolar > 0) {
             TasaCambio::actualizarTasaOficial(
                 (float) $this->nuevaTasaDolar,

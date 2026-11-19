@@ -9,8 +9,10 @@ use App\Models\Deposito;
 use App\Models\Usuario;
 use App\Models\Vendedor;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -20,11 +22,13 @@ class GestionVendedoresCajas extends Component
     public string $busqueda = '';
 
     // Modal Arqueo Ticket
+    #[Locked]
     public ?int $arqueoSeleccionadoId = null;
     public bool $mostrarModalTicketArqueo = false;
 
     // Modal Vendedor
     public bool $mostrarModalVendedor = false;
+    #[Locked]
     public ?int $vendedorIdEdicion = null;
     public string $vendedorCodigo = '';
     public string $vendedorNombre = '';
@@ -36,6 +40,7 @@ class GestionVendedoresCajas extends Component
 
     // Modal Caja
     public bool $mostrarModalCaja = false;
+    #[Locked]
     public ?int $cajaIdEdicion = null;
     public string $cajaCodigo = '';
     public string $cajaNombre = '';
@@ -108,6 +113,11 @@ class GestionVendedoresCajas extends Component
 
     public function guardarVendedor(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('ventas.crear'))) {
+            abort(403, 'Acción denegada: no posee permisos para gestionar vendedores.');
+        }
+
         Vendedor::asegurarTablaExiste();
 
         $reglaCodigo = 'required|string|max:30|unique:vendedores,codigo';
@@ -157,17 +167,24 @@ class GestionVendedoresCajas extends Component
             $this->mostrarModalVendedor = false;
             session()->flash('exito', $mensaje);
         } catch (\Throwable $e) {
+            Log::error('Error al guardar vendedor: ' . $e->getMessage());
             session()->flash('error', 'Error al procesar vendedor: ' . $e->getMessage());
         }
     }
 
     public function toggleActivoVendedor(int $id): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar vendedores.');
+        }
+
         try {
             $vnd = Vendedor::findOrFail($id);
             $vnd->update(['activo' => !$vnd->activo]);
             session()->flash('exito', "Estado del vendedor '{$vnd->nombre}' modificado.");
         } catch (\Throwable $e) {
+            Log::error('Error al modificar vendedor: ' . $e->getMessage());
             session()->flash('error', 'Error al modificar vendedor: ' . $e->getMessage());
         }
     }
@@ -218,6 +235,11 @@ class GestionVendedoresCajas extends Component
 
     public function guardarCaja(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para gestionar cajas.');
+        }
+
         Caja::asegurarTablaExiste();
 
         $reglaCodigo = 'required|string|max:30|unique:cajas,codigo';
@@ -264,17 +286,24 @@ class GestionVendedoresCajas extends Component
             $this->mostrarModalCaja = false;
             session()->flash('exito', $mensaje);
         } catch (\Throwable $e) {
+            Log::error('Error al guardar caja: ' . $e->getMessage());
             session()->flash('error', 'Error al procesar caja: ' . $e->getMessage());
         }
     }
 
     public function toggleActivoCaja(int $id): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar cajas.');
+        }
+
         try {
             $caja = Caja::findOrFail($id);
             $caja->update(['activa' => !$caja->activa]);
             session()->flash('exito', "Estado de la caja '{$caja->nombre}' modificado.");
         } catch (\Throwable $e) {
+            Log::error('Error al modificar caja: ' . $e->getMessage());
             session()->flash('error', 'Error al modificar caja: ' . $e->getMessage());
         }
     }

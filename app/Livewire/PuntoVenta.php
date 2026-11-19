@@ -28,6 +28,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
@@ -161,6 +162,10 @@ class PuntoVenta extends Component
     public function mount(): void
     {
         $usuario = Auth::user();
+        if ($usuario && !$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tieneRol('Cajero') && !$usuario->tienePermiso('ventas.revisar') && !$usuario->tienePermiso('ventas.crear')) {
+            abort(403, 'No posee permisos para acceder al Punto de Venta.');
+        }
+
         if ($usuario) {
             $this->depositoId = $usuario->obtenerSucursalActualId();
         } else {
@@ -868,7 +873,9 @@ class PuntoVenta extends Component
                     return;
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error en búsqueda de presentación por código: ' . $e->getMessage());
+        }
 
         // 4. Si hay productos filtrados, agregar el primero
         $primerFiltrado = $this->productosFiltrados->first();
@@ -1202,6 +1209,15 @@ class PuntoVenta extends Component
      */
     public function procesarVenta(ServicioFacturacion $servicioFacturacion): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tieneRol('Cajero') && !$usuario->tienePermiso('ventas.crear') && !$usuario->tienePermiso('ventas.modificar'))) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'No posee autorización para facturar o emitir ventas.',
+            ]);
+            return;
+        }
+
         if ($this->restantePorPagarBase > 0.05) {
             $this->dispatch('alerta', [
                 'tipo' => 'error',
@@ -1444,7 +1460,9 @@ class PuntoVenta extends Component
                 if (Schema::hasColumn('clientes', 'ultima_caja_id') && !empty($cliente->ultima_caja_id)) {
                     $this->cajaId = $cliente->ultima_caja_id;
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                Log::warning('Error al resolver vendedor/caja anterior del cliente: ' . $e->getMessage());
+            }
 
             $this->dispatch('alerta', [
                 'tipo' => 'success',
@@ -1851,8 +1869,37 @@ class PuntoVenta extends Component
 
     public function procesarCierreCaja(string $tipo = 'DEFINITIVO_CIERRE_Z'): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tieneRol('Cajero') && !$usuario->tienePermiso('caja.cerrar') && !$usuario->tienePermiso('ventas.modificar'))) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'No posee autorización para realizar arqueos o cierres de caja.',
+            ]);
+            return;
+        }
+
         $cajaId = $this->cajaId ?? 1;
-        $usuarioId = auth()->id() ?? 1;
+
+        // Validación estricta para Cierre Z Definitivo: Bloquear si existen transacciones abiertas
+        if ($tipo === 'DEFINITIVO_CIERRE_Z') {
+            if (!empty($this->carrito)) {
+                $this->dispatch('alerta', [
+                    'tipo' => 'warning',
+                    'mensaje' => 'No puede ejecutar el Cierre Z definitivo mientras existan productos pendientes en el carrito de compras. Complete la venta o vacíe el carrito primero.',
+                ]);
+                return;
+            }
+
+            if (Schema::hasTable('tickets_en_espera') && \App\Models\TicketEnEspera::where('caja_id', $cajaId)->where('estado', 'EN_ESPERA')->exists()) {
+                $this->dispatch('alerta', [
+                    'tipo' => 'warning',
+                    'mensaje' => 'Existen tickets o ventas en espera pendientes en esta caja. Debe facturarlos o descartarlos antes de realizar el Cierre Z definitivo.',
+                ]);
+                return;
+            }
+        }
+
+        $usuarioId = $usuario->id;
         $arqueo = ArqueoCaja::obtenerArqueoAbierto($cajaId);
 
         if (!$arqueo) {
@@ -2014,7 +2061,9 @@ class PuntoVenta extends Component
                     ->orderByDesc('id')
                     ->get();
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('Error al consultar tickets en espera: ' . $e->getMessage());
+        }
 
         return collect();
     }

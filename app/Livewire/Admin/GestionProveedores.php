@@ -6,6 +6,7 @@ use App\Models\BitacoraAuditoria;
 use App\Models\Proveedor;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,6 +17,7 @@ class GestionProveedores extends Component
 
     public string $busqueda = '';
     public bool $mostrarModal = false;
+    #[Locked]
     public ?int $proveedorIdEdicion = null;
 
     // Campos del formulario
@@ -90,6 +92,11 @@ class GestionProveedores extends Component
 
     public function guardar(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('compras.modificar') && !$usuario->tienePermiso('compras.crear'))) {
+            abort(403, 'No posee autorización para crear o modificar proveedores.');
+        }
+
         $this->validate();
 
         $datos = [
@@ -133,6 +140,11 @@ class GestionProveedores extends Component
 
     public function alternarEstado(int $id): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('compras.modificar'))) {
+            abort(403, 'No posee autorización para cambiar el estado de proveedores.');
+        }
+
         $proveedor = Proveedor::findOrFail($id);
         $proveedor->activo = !$proveedor->activo;
         $proveedor->save();

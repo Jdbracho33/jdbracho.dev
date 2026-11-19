@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 
@@ -24,6 +25,7 @@ class GestionUsuarios extends Component
 
     // Modal de Creación / Edición
     public bool $mostrarModal = false;
+    #[Locked]
     public ?int $usuarioIdEdicion = null;
 
     #[Rule('required|min:3|max:100', message: 'El nombre debe tener al menos 3 caracteres.')]
@@ -48,6 +50,7 @@ class GestionUsuarios extends Component
 
     // Modal de Permisos Granulares y Excepciones Individuales
     public bool $mostrarModalPermisos = false;
+    #[Locked]
     public ?int $usuarioPermisosId = null;
     public ?Usuario $usuarioPermisos = null;
     public array $permisosExcepciones = [];
@@ -219,6 +222,16 @@ class GestionUsuarios extends Component
 
     public function guardarUsuario(): void
     {
+        $operador = Auth::user();
+        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar') && !$operador->tienePermiso('usuarios.crear'))) {
+            abort(403, 'No posee permisos para crear o modificar usuarios.');
+        }
+
+        $rolDestino = Rol::find($this->rol_id);
+        if ($rolDestino && $rolDestino->nombre === 'Super Administrador' && !$operador->esSuperAdmin()) {
+            abort(403, 'Escalada de privilegios rechazada: Únicamente el Super Administrador puede asignar el rol de Super Administrador.');
+        }
+
         // Validar unicidad del email y cédula
         if ($this->usuarioIdEdicion) {
             $this->validate([
@@ -458,6 +471,11 @@ class GestionUsuarios extends Component
 
     public function alternarEstado(int $id): void
     {
+        $operador = Auth::user();
+        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
+            abort(403, 'No posee permisos para activar o desactivar usuarios.');
+        }
+
         $usuario = Usuario::findOrFail($id);
 
         if ($usuario->email === 'Usuario0@usuario0.com') {
@@ -587,11 +605,21 @@ class GestionUsuarios extends Component
      */
     public function cambiarExcepcionPermiso(int $permisoId, string $nuevoEstado): void
     {
+        $operador = Auth::user();
+        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
+            abort(403, 'No posee permisos para modificar permisos de usuarios.');
+        }
+
         if (!$this->usuarioPermisos) {
             return;
         }
 
         $permiso = \App\Models\Permiso::findOrFail($permisoId);
+
+        $permisosExclusivos = ['periodos.reabrir', 'sistema.arquitectura', 'sistema.respaldos_tecnicos', 'auditoria.purgar'];
+        if (in_array($permiso->clave, $permisosExclusivos, true) && !$operador->esSuperAdmin()) {
+            abort(403, 'Permiso exclusivo reservado para el Super Administrador.');
+        }
 
         if ($nuevoEstado === 'heredado') {
             $this->usuarioPermisos->permisosDirectos()->detach($permisoId);
@@ -616,6 +644,11 @@ class GestionUsuarios extends Component
      */
     public function restablecerPermisosARol(): void
     {
+        $operador = Auth::user();
+        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
+            abort(403, 'No posee permisos para modificar permisos de usuarios.');
+        }
+
         if (!$this->usuarioPermisos) {
             return;
         }

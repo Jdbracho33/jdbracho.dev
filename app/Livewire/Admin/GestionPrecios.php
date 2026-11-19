@@ -9,6 +9,7 @@ use App\Models\TasaCambio;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -28,6 +29,7 @@ class GestionPrecios extends Component
 
     // Modal de Edición Individual de Precio y Costo
     public bool $mostrarModalEdicion = false;
+    #[Locked]
     public ?int $productoIdEdicion = null;
     public string $productoNombre = '';
     public string $productoCodigo = '';

@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\BitacoraAuditoria;
 use App\Models\Cliente;
+use App\Models\CorrelativoFiscal;
 use App\Models\Cotizacion;
 use App\Models\DetalleCotizacion;
 use App\Models\Moneda;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -29,6 +31,7 @@ class GestionCotizaciones extends Component
     public string $filtroEstado = '';
 
     // Formulario de Nueva Cotización
+    #[Locked]
     public ?int $cotizacionIdEdicion = null;
     public ?int $cliente_id = null;
     public string $fecha_emision = '';
@@ -173,15 +176,19 @@ class GestionCotizaciones extends Component
 
     public function guardarCotizacion(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.crear') && !$usuario->tienePermiso('ventas.modificar'))) {
+            abort(403, 'No posee autorización para generar o modificar presupuestos.');
+        }
+
         $this->validate();
 
         DB::transaction(function () {
             $fechaVenc = Carbon::parse($this->fecha_emision)->addDays($this->dias_validez)->toDateString();
             $totales = $this->totalesCotizacion;
 
-            do {
-                $numero = 'COT-' . str_pad((string) (Cotizacion::max('id') + 1), 6, '0', STR_PAD_LEFT);
-            } while (Cotizacion::where('numero_cotizacion', $numero)->exists());
+            $datosCorrelativo = CorrelativoFiscal::obtenerSiguienteCorrelativo('COTIZACION');
+            $numero = $datosCorrelativo['numero_documento'];
 
             $cotizacion = Cotizacion::create([
                 'numero_cotizacion' => $numero,
@@ -263,7 +270,16 @@ class GestionCotizaciones extends Component
 
     public function render()
     {
-        $query = Cotizacion::with(['cliente', 'usuario']);
+        $query = Cotizacion::select([
+                'id', 'numero_cotizacion', 'cliente_id', 'usuario_id', 
+                'fecha_emision', 'fecha_vencimiento', 'dias_validez', 
+                'tasa_cambio', 'subtotal', 'descuento', 'impuesto', 
+                'total_bs', 'total_usd', 'estado', 'notas', 'created_at'
+            ])
+            ->with([
+                'cliente:id,nombre_razon_social,numero_documento,tipo_documento',
+                'usuario:id,nombre',
+            ]);
 
         if ($this->filtroClienteId) {
             $query->where('cliente_id', $this->filtroClienteId);
@@ -286,8 +302,8 @@ class GestionCotizaciones extends Component
 
         return view('livewire.admin.gestion-cotizaciones', [
             'cotizaciones' => $this->pestanaActiva === 'listado' ? $query->latest('fecha_emision')->paginate(10) : collect(),
-            'clientes' => Cliente::where('activo', true)->orderBy('nombre_razon_social')->get(),
-            'productos' => Producto::where('activo', true)->orderBy('nombre')->get(),
+            'clientes' => Cliente::select(['id', 'nombre_razon_social', 'numero_documento', 'tipo_documento'])->where('activo', true)->orderBy('nombre_razon_social')->get(),
+            'productos' => Producto::select(['id', 'nombre', 'codigo_barras', 'codigo_interno', 'precio_venta_base', 'alicuota_iva', 'unidad_medida_id'])->where('activo', true)->orderBy('nombre')->get(),
             'totalesCotizacion' => $this->totalesCotizacion,
         ]);
     }

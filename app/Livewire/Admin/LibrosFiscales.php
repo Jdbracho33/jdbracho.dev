@@ -35,11 +35,20 @@ class LibrosFiscales extends Component
         $this->pestanaActiva = $pestana;
     }
 
+    private function verificarAutorizacionFiscal(): void
+    {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tieneRol('Contador') && !$usuario->tienePermiso('contabilidad.revisar') && !$usuario->tienePermiso('ventas.revisar'))) {
+            abort(403, 'No posee autorización para descargar o exportar libros fiscales.');
+        }
+    }
+
     /**
      * Descargar Archivo TXT de Retenciones de IVA (Providencia SNAT/2015/0049) para carga masiva SENIAT.
      */
     public function descargarTxtRetencionesIva(ServicioFiscalSeniat $servicioFiscal): StreamedResponse
     {
+        $this->verificarAutorizacionFiscal();
         $periodo = sprintf('%04d-%02d', $this->anioSeleccionado, $this->mesSeleccionado);
         $contenidoTxt = $servicioFiscal->generarTxtRetencionesIva($periodo);
         $empresa = Empresa::obtener();
@@ -58,6 +67,7 @@ class LibrosFiscales extends Component
      */
     public function descargarXmlRetencionesIslr(ServicioFiscalSeniat $servicioFiscal): StreamedResponse
     {
+        $this->verificarAutorizacionFiscal();
         $periodo = sprintf('%04d-%02d', $this->anioSeleccionado, $this->mesSeleccionado);
         $contenidoXml = $servicioFiscal->generarXmlRetencionesIslr($periodo);
         $empresa = Empresa::obtener();
@@ -76,6 +86,7 @@ class LibrosFiscales extends Component
      */
     public function exportarCsvLibroVentas(ServicioFiscalSeniat $servicioFiscal): StreamedResponse
     {
+        $this->verificarAutorizacionFiscal();
         $libroVentas = $servicioFiscal->obtenerLibroVentas($this->anioSeleccionado, $this->mesSeleccionado);
         $nombreArchivo = sprintf("Libro_Ventas_%04d_%02d.csv", $this->anioSeleccionado, $this->mesSeleccionado);
 
@@ -126,6 +137,7 @@ class LibrosFiscales extends Component
      */
     public function exportarCsvLibroCompras(ServicioFiscalSeniat $servicioFiscal): StreamedResponse
     {
+        $this->verificarAutorizacionFiscal();
         $libroCompras = $servicioFiscal->obtenerLibroCompras($this->anioSeleccionado, $this->mesSeleccionado);
         $nombreArchivo = sprintf("Libro_Compras_%04d_%02d.csv", $this->anioSeleccionado, $this->mesSeleccionado);
 

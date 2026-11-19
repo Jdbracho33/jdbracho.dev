@@ -149,6 +149,9 @@ class ServicioCobranzas
             throw new Exception("El monto del abono debe ser mayor a cero.");
         }
 
+        // Bloqueo Duro Fiscal: Comprobar que el período fiscal actual esté ABIERTO
+        ServicioPeriodoFiscal::validarFechaAbierta(now());
+
         return DB::transaction(function () use (
             $cuentaPorCobrarId,
             $montoAbono,

@@ -12,6 +12,7 @@ use App\Services\ServicioNomina;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -24,6 +25,7 @@ class GestionNomina extends Component
     public string $pestana = 'empleados'; // 'empleados', 'liquidar', 'historial'
     public string $busqueda = '';
     public bool $mostrarModal = false;
+    #[Locked]
     public ?int $empleadoIdEdicion = null;
 
     // Campos de Ficha de Empleado
@@ -144,6 +146,11 @@ class GestionNomina extends Component
 
     public function guardarEmpleado(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('nomina.modificar') && !$usuario->tienePermiso('nomina.crear'))) {
+            abort(403, 'Acción denegada: no posee permisos para gestionar empleados.');
+        }
+
         if ($this->empleadoIdEdicion) {
             $this->validate([
                 'nombres' => 'required|min:3|max:80',
@@ -195,6 +202,11 @@ class GestionNomina extends Component
 
     public function liquidarNomina(ServicioNomina $servicioNomina): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('nomina.crear'))) {
+            abort(403, 'Acción denegada: no posee permisos para liquidar nómina.');
+        }
+
         $this->validate([
             'codigo_periodo' => 'required|string|max:40',
             'descripcion_periodo' => 'required|string|max:160',

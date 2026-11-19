@@ -98,6 +98,11 @@ class GestionEmpresa extends Component
 
     public function guardar(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar los datos de la empresa.');
+        }
+
         $this->validate();
 
         $empresa = Empresa::obtenerDatos();
@@ -168,6 +173,11 @@ class GestionEmpresa extends Component
 
     public function eliminarLogo(): void
     {
+        $usuario = Auth::user();
+        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('sistema.configurar'))) {
+            abort(403, 'Acción denegada: no posee permisos para modificar los datos de la empresa.');
+        }
+
         $empresa = Empresa::obtenerDatos();
 
         if ($empresa->logo_path && Storage::disk('public')->exists($empresa->logo_path)) {
