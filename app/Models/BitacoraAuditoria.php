@@ -79,18 +79,55 @@ class BitacoraAuditoria extends Model
         string $modulo,
         string $accion,
         string $tabla,
-        ?int $registroId = null,
-        ?string $descripcion = null,
+        mixed $registroId = null,
+        mixed $descripcion = null,
         ?array $datosAnteriores = null,
         ?array $datosNuevos = null,
         ?int $usuarioId = null
     ): self {
+        $regId = null;
+        $desc = null;
+        $anteriores = $datosAnteriores;
         $nuevos = $datosNuevos ?? [];
-        if ($descripcion !== null) {
-            $nuevos['descripcion'] = $descripcion;
+        $usrId = $usuarioId;
+
+        // Normalización defensiva de parámetros para compatibilidad total (soporta arrays en argumentos posicionales)
+        if (is_array($registroId)) {
+            $anteriores = $registroId;
+            if (is_array($descripcion)) {
+                $nuevos = $descripcion;
+            } elseif (is_string($descripcion)) {
+                $desc = $descripcion;
+            }
+            if (is_int($datosAnteriores)) {
+                $usrId = $datosAnteriores;
+            }
+        } else {
+            $regId = is_numeric($registroId) ? (int) $registroId : null;
+
+            if (is_array($descripcion)) {
+                if (is_array($datosAnteriores)) {
+                    // registrar($modulo, $accion, $tabla, $regId, $anteriores, $nuevos, $usrId)
+                    $anteriores = $descripcion;
+                    $nuevos = $datosAnteriores;
+                    if (is_int($datosNuevos)) {
+                        $usrId = $datosNuevos;
+                    }
+                } else {
+                    // registrar($modulo, $accion, $tabla, $regId, $nuevos, $usrId)
+                    $nuevos = $descripcion;
+                    if (is_int($datosAnteriores)) {
+                        $usrId = $datosAnteriores;
+                    }
+                }
+            } elseif (is_string($descripcion)) {
+                $desc = $descripcion;
+            }
         }
 
-        $anteriores = $datosAnteriores;
+        if ($desc !== null) {
+            $nuevos['descripcion'] = $desc;
+        }
 
         // Optimización extrema: almacenar únicamente el diferencial real excluyendo ruido
         if (!empty($anteriores) && !empty($nuevos)) {
@@ -107,7 +144,7 @@ class BitacoraAuditoria extends Model
 
             // Si es actualización y no hubo cambios reales, omitir guardado
             $accionUpper = strtoupper(trim($accion));
-            if (in_array($accionUpper, ['MODIFICACION', 'ACTUALIZACION', 'UPDATE'], true) && empty($diffNuevos) && empty($descripcion)) {
+            if (in_array($accionUpper, ['MODIFICACION', 'ACTUALIZACION', 'UPDATE'], true) && empty($diffNuevos) && empty($desc)) {
                 return new static();
             }
         }
@@ -115,12 +152,12 @@ class BitacoraAuditoria extends Model
         $moduloId = ModuloAuditoriaEnum::desdeTexto($modulo)->value;
 
         return static::create([
-            'usuario_id' => $usuarioId ?? auth()->id(),
+            'usuario_id' => $usrId ?? auth()->id(),
             'modulo_id' => $moduloId,
             'modulo' => $modulo,
             'accion' => $accion,
             'tabla' => $tabla,
-            'registro_id' => $registroId,
+            'registro_id' => $regId,
             'datos_anteriores' => $anteriores,
             'datos_nuevos' => $nuevos,
             'direccion_ip' => request()?->ip() ?? '127.0.0.1',

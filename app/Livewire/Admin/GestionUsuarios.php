@@ -16,6 +16,8 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Rule;
 use Livewire\Component;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 #[Layout('components.layouts.app')]
 class GestionUsuarios extends Component
@@ -303,163 +305,168 @@ class GestionUsuarios extends Component
                     ]);
                     return;
                 }
-
-                $usuario->desactivado_en = null;
-            } elseif ($usuario->activo && !$this->activo) {
-                // Al desactivar, se inicia la cuenta regresiva de 10 días de congelamiento
-                $usuario->desactivado_en = now();
             }
-
-            $datosAnteriores = $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']);
-
-            $usuario->nombre = $this->nombre;
-            $usuario->cedula = trim($this->cedula) ?: null;
-            $usuario->email = $this->email;
-            $usuario->telefono = trim($this->telefono) ?: null;
-            $usuario->direccion = trim($this->direccion) ?: null;
-            $usuario->activo = $this->activo;
-
-            if (trim($this->password) !== '') {
-                $usuario->password = Hash::make($this->password);
-            }
-
-            if (trim($this->pin_autorizacion) !== '') {
-                $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
-            }
-
-            $usuario->save();
-
-            // Sincronizar Rol
-            $usuario->roles()->sync([$this->rol_id]);
-
-            // Auditoría
-            BitacoraAuditoria::create([
-                'usuario_id' => Auth::id(),
-                'modulo' => 'USUARIOS',
-                'accion' => 'EDITAR',
-                'tabla' => 'usuarios',
-                'registro_id' => $usuario->id,
-                'datos_anteriores' => $datosAnteriores,
-                'datos_nuevos' => $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']),
-                'direccion_ip' => request()->ip(),
-                'agente_usuario' => request()->userAgent(),
-            ]);
-
-            $mensajeAccion = "Usuario '{$usuario->nombre}' actualizado con éxito.";
-        } else {
-            // Creación de nuevo usuario
-            $usuario = Usuario::create([
-                'nombre' => $this->nombre,
-                'cedula' => trim($this->cedula) ?: null,
-                'email' => $this->email,
-                'telefono' => trim($this->telefono) ?: null,
-                'direccion' => trim($this->direccion) ?: null,
-                'password' => Hash::make($this->password),
-                'activo' => $this->activo,
-                'desactivado_en' => $this->activo ? null : now(),
-                'email_verificado_en' => now(),
-            ]);
-
-            if (trim($this->pin_autorizacion) !== '') {
-                $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
-            }
-
-            $usuario->roles()->syncWithoutDetaching([$this->rol_id]);
-
-            // Auditoría
-            BitacoraAuditoria::create([
-                'usuario_id' => Auth::id(),
-                'modulo' => 'USUARIOS',
-                'accion' => 'CREAR',
-                'tabla' => 'usuarios',
-                'registro_id' => $usuario->id,
-                'datos_nuevos' => [
-                    'nombre' => $usuario->nombre,
-                    'cedula' => $usuario->cedula,
-                    'email' => $usuario->email,
-                    'telefono' => $usuario->telefono,
-                    'rol_id' => $this->rol_id,
-                ],
-                'direccion_ip' => request()->ip(),
-                'agente_usuario' => request()->userAgent(),
-            ]);
-
-            $mensajeAccion = "Nuevo usuario '{$usuario->nombre}' creado con éxito.";
         }
 
-        // 1. Procesar Registro / Actualización de Vendedor
-        try {
-            Vendedor::asegurarTablaExiste();
-            if ($this->registrarComoVendedor) {
-                $codigoVnd = strtoupper(trim($this->vendedorCodigo)) ?: ('VEN-' . str_pad((string) $usuario->id, 3, '0', STR_PAD_LEFT));
-                $vendedorExistente = Vendedor::where('usuario_id', $usuario->id)->first();
-                if ($vendedorExistente) {
-                    $vendedorExistente->update([
-                        'codigo' => $codigoVnd,
-                        'nombre' => $usuario->nombre,
-                        'cedula' => $usuario->cedula,
-                        'telefono' => $usuario->telefono,
-                        'email' => $usuario->email,
-                        'comision_porcentaje' => $this->vendedorComision,
-                        'activo' => $usuario->activo,
-                    ]);
-                } else {
-                    $codigoFinal = $codigoVnd;
-                    $c = 1;
-                    while (Vendedor::where('codigo', $codigoFinal)->exists()) {
-                        $codigoFinal = $codigoVnd . '-' . $c;
-                        $c++;
-                    }
-                    Vendedor::create([
-                        'codigo' => $codigoFinal,
-                        'nombre' => $usuario->nombre,
-                        'cedula' => $usuario->cedula,
-                        'telefono' => $usuario->telefono,
-                        'email' => $usuario->email,
-                        'comision_porcentaje' => $this->vendedorComision,
-                        'activo' => $usuario->activo,
-                        'usuario_id' => $usuario->id,
-                    ]);
-                }
-            }
-        } catch (\Throwable $e) {
-            // Tolerante
-        }
+        $mensajeAccion = '';
+        DB::transaction(function () use (&$mensajeAccion) {
+            if ($this->usuarioIdEdicion) {
+                $usuario = Usuario::lockForUpdate()->findOrFail($this->usuarioIdEdicion);
+                $datosAnteriores = $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']);
 
-        // 2. Procesar Asignación / Creación de Caja
-        try {
-            Caja::asegurarTablaExiste();
-            if ($this->asignarCaja) {
-                if ($this->modoCaja === 'existente' && $this->cajaIdAsignada) {
-                    // Desvincular cajas anteriores de este usuario
-                    Caja::where('usuario_id', $usuario->id)->where('id', '!=', $this->cajaIdAsignada)->update(['usuario_id' => null]);
-                    // Asignar la caja seleccionada
-                    Caja::where('id', $this->cajaIdAsignada)->update(['usuario_id' => $usuario->id]);
-                } elseif ($this->modoCaja === 'nueva') {
-                    $codigoCja = strtoupper(trim($this->nuevaCajaCodigo)) ?: ('CAJA-' . str_pad((string) $usuario->id, 2, '0', STR_PAD_LEFT));
-                    $codigoCjaFinal = $codigoCja;
-                    $c = 1;
-                    while (Caja::where('codigo', $codigoCjaFinal)->exists()) {
-                        $codigoCjaFinal = $codigoCja . '-' . $c;
-                        $c++;
-                    }
-                    // Desvincular anteriores
-                    Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
-                    Caja::create([
-                        'codigo' => $codigoCjaFinal,
-                        'nombre' => trim($this->nuevaCajaNombre) ?: "Caja de {$usuario->nombre}",
-                        'deposito_id' => $this->nuevaCajaDepositoId,
-                        'usuario_id' => $usuario->id,
-                        'activa' => true,
-                    ]);
+                if (!$usuario->activo && $this->activo) {
+                    $usuario->desactivado_en = null;
+                } elseif ($usuario->activo && !$this->activo) {
+                    $usuario->desactivado_en = now();
                 }
+
+                $usuario->nombre = $this->nombre;
+                $usuario->cedula = trim($this->cedula) ?: null;
+                $usuario->email = $this->email;
+                $usuario->telefono = trim($this->telefono) ?: null;
+                $usuario->direccion = trim($this->direccion) ?: null;
+                $usuario->activo = $this->activo;
+
+                if (trim($this->password) !== '') {
+                    $usuario->password = Hash::make($this->password);
+                }
+
+                if (trim($this->pin_autorizacion) !== '') {
+                    $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
+                }
+
+                $usuario->save();
+
+                // Sincronizar Rol
+                $usuario->roles()->sync([$this->rol_id]);
+
+                // Auditoría
+                BitacoraAuditoria::create([
+                    'usuario_id' => Auth::id(),
+                    'modulo' => 'USUARIOS',
+                    'accion' => 'EDITAR',
+                    'tabla' => 'usuarios',
+                    'registro_id' => $usuario->id,
+                    'datos_anteriores' => $datosAnteriores,
+                    'datos_nuevos' => $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']),
+                    'direccion_ip' => request()->ip(),
+                    'agente_usuario' => request()->userAgent(),
+                ]);
+
+                $mensajeAccion = "Usuario '{$usuario->nombre}' actualizado con éxito.";
             } else {
-                // Si no se asignó caja, desvincular cajas de este usuario
-                Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
+                // Creación de nuevo usuario
+                $usuario = Usuario::create([
+                    'nombre' => $this->nombre,
+                    'cedula' => trim($this->cedula) ?: null,
+                    'email' => $this->email,
+                    'telefono' => trim($this->telefono) ?: null,
+                    'direccion' => trim($this->direccion) ?: null,
+                    'password' => Hash::make($this->password),
+                    'activo' => $this->activo,
+                    'desactivado_en' => $this->activo ? null : now(),
+                    'email_verificado_en' => now(),
+                ]);
+
+                if (trim($this->pin_autorizacion) !== '') {
+                    $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
+                }
+
+                $usuario->roles()->syncWithoutDetaching([$this->rol_id]);
+
+                // Auditoría
+                BitacoraAuditoria::create([
+                    'usuario_id' => Auth::id(),
+                    'modulo' => 'USUARIOS',
+                    'accion' => 'CREAR',
+                    'tabla' => 'usuarios',
+                    'registro_id' => $usuario->id,
+                    'datos_nuevos' => [
+                        'nombre' => $usuario->nombre,
+                        'cedula' => $usuario->cedula,
+                        'email' => $usuario->email,
+                        'telefono' => $usuario->telefono,
+                        'rol_id' => $this->rol_id,
+                    ],
+                    'direccion_ip' => request()->ip(),
+                    'agente_usuario' => request()->userAgent(),
+                ]);
+
+                $mensajeAccion = "Nuevo usuario '{$usuario->nombre}' creado con éxito.";
             }
-        } catch (\Throwable $e) {
-            // Tolerante
-        }
+
+            // 1. Procesar Registro / Actualización de Vendedor
+            try {
+                if ($this->registrarComoVendedor) {
+                    $codigoVen = strtoupper(trim($this->vendedorCodigo)) ?: ('VEN-' . str_pad((string) $usuario->id, 3, '0', STR_PAD_LEFT));
+                    $vendedor = Vendedor::where('usuario_id', $usuario->id)->first();
+                    if ($vendedor) {
+                        $vendedor->update([
+                            'codigo' => $codigoVen,
+                            'nombre' => $usuario->nombre,
+                            'cedula' => $usuario->cedula,
+                            'telefono' => $usuario->telefono,
+                            'email' => $usuario->email,
+                            'comision_porcentaje' => $this->vendedorComision,
+                            'activo' => $usuario->activo,
+                        ]);
+                    } else {
+                        $codigoVenFinal = $codigoVen;
+                        $c = 1;
+                        while (Vendedor::where('codigo', $codigoVenFinal)->exists()) {
+                            $codigoVenFinal = $codigoVen . '-' . $c;
+                            $c++;
+                        }
+                        Vendedor::create([
+                            'codigo' => $codigoVenFinal,
+                            'nombre' => $usuario->nombre,
+                            'cedula' => $usuario->cedula,
+                            'telefono' => $usuario->telefono,
+                            'email' => $usuario->email,
+                            'comision_porcentaje' => $this->vendedorComision,
+                            'activo' => $usuario->activo,
+                            'usuario_id' => $usuario->id,
+                        ]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Error asignando vendedor a usuario: ' . $e->getMessage());
+            }
+
+            // 2. Procesar Asignación / Creación de Caja
+            try {
+                if ($this->asignarCaja) {
+                    if ($this->modoCaja === 'existente' && $this->cajaIdAsignada) {
+                        // Desvincular cajas anteriores de este usuario
+                        Caja::where('usuario_id', $usuario->id)->where('id', '!=', $this->cajaIdAsignada)->update(['usuario_id' => null]);
+                        // Asignar la caja seleccionada
+                        Caja::where('id', $this->cajaIdAsignada)->update(['usuario_id' => $usuario->id]);
+                    } elseif ($this->modoCaja === 'nueva') {
+                        $codigoCja = strtoupper(trim($this->nuevaCajaCodigo)) ?: ('CAJA-' . str_pad((string) $usuario->id, 2, '0', STR_PAD_LEFT));
+                        $codigoCjaFinal = $codigoCja;
+                        $c = 1;
+                        while (Caja::where('codigo', $codigoCjaFinal)->exists()) {
+                            $codigoCjaFinal = $codigoCja . '-' . $c;
+                            $c++;
+                        }
+                        // Desvincular anteriores
+                        Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
+                        Caja::create([
+                            'codigo' => $codigoCjaFinal,
+                            'nombre' => trim($this->nuevaCajaNombre) ?: "Caja de {$usuario->nombre}",
+                            'deposito_id' => $this->nuevaCajaDepositoId,
+                            'usuario_id' => $usuario->id,
+                            'activa' => true,
+                        ]);
+                    }
+                } else {
+                    // Si no se asignó caja, desvincular cajas de este usuario
+                    Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Error asignando caja a usuario: ' . $e->getMessage());
+            }
+        });
 
         $this->dispatch('alerta', [
             'tipo' => 'success',
@@ -509,35 +516,40 @@ class GestionUsuarios extends Component
                 ]);
                 return;
             }
-
-            $usuario->activo = true;
-            $usuario->desactivado_en = null;
-            $usuario->save();
-
-            $mensajeAlerta = "Usuario '{$usuario->nombre}' REACTIVADO exitosamente. Cupo activo asignado.";
-        } else {
-            // Desactivar: se inicia el conteo estricto de 10 días de enfriamiento
-            $usuario->activo = false;
-            $usuario->desactivado_en = now();
-            $usuario->save();
-
-            $fechaDisponible = $usuario->fechaDisponibleReactivacion()?->format('d/m/Y');
-            $mensajeAlerta = "Usuario '{$usuario->nombre}' DESACTIVADO. Por política de seguridad y licenciamiento, no podrá ser reactivado durante los próximos 10 días continuos (disponible el {$fechaDisponible}).";
         }
 
-        BitacoraAuditoria::create([
-            'usuario_id' => Auth::id(),
-            'modulo' => 'USUARIOS',
-            'accion' => $usuario->activo ? 'ACTIVAR' : 'DESACTIVAR',
-            'tabla' => 'usuarios',
-            'registro_id' => $usuario->id,
-            'datos_nuevos' => [
-                'activo' => $usuario->activo,
-                'desactivado_en' => $usuario->desactivado_en?->toDateTimeString(),
-            ],
-            'direccion_ip' => request()->ip(),
-            'agente_usuario' => request()->userAgent(),
-        ]);
+        $mensajeAlerta = '';
+        DB::transaction(function () use ($usuario, &$mensajeAlerta) {
+            if (!$usuario->activo) {
+                $usuario->activo = true;
+                $usuario->desactivado_en = null;
+                $usuario->save();
+
+                $mensajeAlerta = "Usuario '{$usuario->nombre}' REACTIVADO exitosamente. Cupo activo asignado.";
+            } else {
+                // Desactivar: se inicia el conteo estricto de 10 días de enfriamiento
+                $usuario->activo = false;
+                $usuario->desactivado_en = now();
+                $usuario->save();
+
+                $fechaDisponible = $usuario->fechaDisponibleReactivacion()?->format('d/m/Y');
+                $mensajeAlerta = "Usuario '{$usuario->nombre}' DESACTIVADO. Por política de seguridad y licenciamiento, no podrá ser reactivado durante los próximos 10 días continuos (disponible el {$fechaDisponible}).";
+            }
+
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'USUARIOS',
+                'accion' => $usuario->activo ? 'ACTIVAR' : 'DESACTIVAR',
+                'tabla' => 'usuarios',
+                'registro_id' => $usuario->id,
+                'datos_nuevos' => [
+                    'activo' => $usuario->activo,
+                    'desactivado_en' => $usuario->desactivado_en?->toDateTimeString(),
+                ],
+                'direccion_ip' => request()->ip(),
+                'agente_usuario' => request()->userAgent(),
+            ]);
+        });
 
         $this->dispatch('alerta', [
             'tipo' => $usuario->activo ? 'success' : 'warning',
@@ -683,9 +695,9 @@ class GestionUsuarios extends Component
 
         if (trim($this->busqueda) !== '') {
             $query->where(function ($q) {
-                $q->where('nombre', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('cedula', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('email', 'like', '%' . $this->busqueda . '%');
+                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('cedula', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('email', '%' . $this->busqueda . '%', caseSensitive: false);
             });
         }
 

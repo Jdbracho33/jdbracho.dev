@@ -16,8 +16,8 @@ return new class extends Migration
             $table->id();
             $table->string('codigo', 40)->unique(); // Ej: '1.1.01.01.001'
             $table->string('nombre', 150);
-            $table->enum('tipo', ['ACTIVO', 'PASIVO', 'PATRIMONIO', 'INGRESO', 'COSTO', 'GASTO']);
-            $table->enum('naturaleza', ['DEUDORA', 'ACREEDORA']);
+            $table->string('tipo', 30);
+            $table->string('naturaleza', 30);
             $table->unsignedTinyInteger('nivel')->default(1); // Nivel 1 a 5
             $table->foreignId('cuenta_padre_id')->nullable()->constrained('cuentas_contables')->nullOnDelete();
             $table->boolean('permite_movimiento')->default(true); // Solo cuentas detalle/auxiliares
@@ -31,13 +31,11 @@ return new class extends Migration
             $table->string('numero_asiento', 40)->unique();
             $table->date('fecha')->index();
             $table->string('concepto', 255);
-            $table->enum('modulo_origen', [
-                'VENTAS', 'COMPRAS', 'COBROS', 'PAGOS', 'NOMINA', 'INVENTARIO', 'AJUSTE', 'MANUAL'
-            ]);
+            $table->string('modulo_origen', 30)->default('MANUAL');
             $table->string('documento_referencia', 50)->nullable();
             $table->decimal('total_debe', 18, 2)->default(0);
             $table->decimal('total_haber', 18, 2)->default(0);
-            $table->enum('estado', ['BORRADOR', 'APROBADO', 'ANULADO'])->default('APROBADO');
+            $table->string('estado', 30)->default('APROBADO');
             $table->foreignId('usuario_id')->nullable()->constrained('usuarios')->nullOnDelete();
             $table->timestamps();
         });

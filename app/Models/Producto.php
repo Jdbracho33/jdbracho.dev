@@ -53,6 +53,7 @@ class Producto extends Model
         'tipo_producto',
         'estacion_preparacion',
         'unidad_receta',
+        'rendimiento_porciones',
         'unidades_por_caja',
         'activo',
     ];
@@ -68,6 +69,7 @@ class Producto extends Model
             'stock_maximo' => 'decimal:2',
             'es_pesable' => 'boolean',
             'es_combo' => 'boolean',
+            'rendimiento_porciones' => 'decimal:2',
             'unidades_por_caja' => 'decimal:4',
             'activo' => 'boolean',
         ];
@@ -228,9 +230,17 @@ class Producto extends Model
     }
 
     /**
-     * Calcula en tiempo real el costo teórico del plato sumando el costo CPP de cada ingrediente
+     * Historial de órdenes de producción de cocina registradas para este plato
      */
-    public function calcularCostoTeoricoReceta(): float
+    public function produccionesCocina(): HasMany
+    {
+        return $this->hasMany(ProduccionCocina::class, 'producto_id');
+    }
+
+    /**
+     * Calcula en tiempo real el costo teórico total de la formulación/lote de la receta
+     */
+    public function costoTeoricoLoteReceta(): float
     {
         if (!$this->esReceta()) {
             return (float) $this->costo_promedio;
@@ -252,6 +262,17 @@ class Producto extends Model
         }
 
         return round($costoTotal, 4);
+    }
+
+    /**
+     * Calcula en tiempo real el costo teórico unitario por porción/plato (costo lote / rendimiento)
+     */
+    public function calcularCostoTeoricoReceta(): float
+    {
+        $costoLote = $this->costoTeoricoLoteReceta();
+        $rendimiento = (float) ($this->rendimiento_porciones > 0 ? $this->rendimiento_porciones : 1.0);
+
+        return round($costoLote / $rendimiento, 4);
     }
 
     /**
@@ -507,13 +528,11 @@ class Producto extends Model
     }
 
     /**
-     * Scope para alertas de stock bajo
+     * Scope para alertas de stock bajo (compatible nativamente con MySQL, SQLite y PostgreSQL)
      */
     public function scopeAlertaStockMinimo(Builder $query): void
     {
-        $query->whereHas('existencias', function ($q) {
-            $q->selectRaw('SUM(cantidad_disponible)')
-              ->havingRaw('SUM(cantidad_disponible) <= productos.stock_minimo');
-        });
+        $query->whereRaw('COALESCE((SELECT SUM(cantidad_disponible) FROM inventario_depositos WHERE inventario_depositos.producto_id = productos.id), 0) <= productos.stock_minimo')
+              ->where('stock_minimo', '>', 0);
     }
 }

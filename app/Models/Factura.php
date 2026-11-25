@@ -237,4 +237,55 @@ class Factura extends Model
     {
         return $this->tipo_documento === 'FACTURA';
     }
+
+    public function getDenominacionDocumentoAttribute(): string
+    {
+        return match ($this->tipo_documento) {
+            'FACTURA' => 'FACTURA FISCAL',
+            'NOTA_CREDITO' => 'NOTA DE CRÉDITO',
+            'NOTA_DEBITO' => 'NOTA DE DÉBITO',
+            'NOTA_ENTREGA' => 'NOTA DE ENTREGA',
+            default => $this->tipo_documento ?: 'FACTURA FISCAL',
+        };
+    }
+
+    public function getFechaHoraEmisionCompletaAttribute(): string
+    {
+        return $this->created_at ? $this->created_at->format('d/m/Y h:i A') : now()->format('d/m/Y h:i A');
+    }
+
+    public function getNombreVendedorAttribute(): string
+    {
+        return $this->vendedor_nombre ?? $this->vendedor?->nombre ?? 'Vendedor General';
+    }
+
+    public function getMontoBaseImponibleAttribute(): float
+    {
+        return (float) ($this->base_imponible_general ?? $this->subtotal_neto ?? 0.0);
+    }
+
+    public function getMontoIvaAttribute(): float
+    {
+        return (float) ($this->impuesto_general ?? 0.0);
+    }
+
+    public function getAlicuotaIvaAttribute(): float
+    {
+        return 16.00;
+    }
+
+    public function getMontoIgtfAttribute(): float
+    {
+        return (float) ($this->monto_igtf_base ?? 0.0);
+    }
+
+    public function getMontoTotalAttribute(): float
+    {
+        return (float) ($this->total_neto_moneda_base ?? $this->total_bruto ?? 0.0);
+    }
+
+    public function getTotalUsdAttribute(): float
+    {
+        return (float) ($this->total_neto_moneda_referencia ?? 0.0);
+    }
 }

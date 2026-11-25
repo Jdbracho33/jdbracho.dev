@@ -54,7 +54,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
             <!-- Barra de Pestañas -->
             <div class="flex items-center space-x-2 border-b border-slate-800 pb-3">

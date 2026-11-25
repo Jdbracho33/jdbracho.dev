@@ -42,9 +42,9 @@ return new class extends Migration
             $table->string('telefono', 40)->nullable();
             $table->date('fecha_ingreso');
             $table->decimal('salario_base', 18, 2);
-            $table->enum('frecuencia_pago', ['QUINCENAL', 'MENSUAL'])->default('QUINCENAL');
+            $table->string('frecuencia_pago', 30)->default('QUINCENAL');
             $table->string('cuenta_bancaria', 50)->nullable();
-            $table->enum('estado', ['ACTIVO', 'VACACIONES', 'SUSPENDIDO', 'RETIRADO'])->default('ACTIVO');
+            $table->string('estado', 30)->default('ACTIVO');
             $table->timestamps();
         });
 
@@ -53,8 +53,8 @@ return new class extends Migration
             $table->id();
             $table->string('codigo', 30)->unique();
             $table->string('descripcion', 120);
-            $table->enum('tipo', ['ASIGNACION', 'DEDUCCION']);
-            $table->enum('tipo_calculo', ['FIJO', 'PORCENTAJE', 'HORAS_EXTRAS']);
+            $table->string('tipo', 30);
+            $table->string('tipo_calculo', 30);
             $table->decimal('porcentaje', 6, 2)->default(0); // Ej: 4% SSO, 0.5% Paro Forzoso
             $table->decimal('monto_fijo', 18, 2)->default(0);
             $table->boolean('aplica_a_todos')->default(false);
@@ -68,13 +68,13 @@ return new class extends Migration
             $table->id();
             $table->string('codigo_periodo', 40)->unique();
             $table->string('descripcion', 160);
-            $table->enum('frecuencia', ['QUINCENAL', 'MENSUAL'])->default('QUINCENAL');
+            $table->string('frecuencia', 30)->default('QUINCENAL');
             $table->date('fecha_inicio');
             $table->date('fecha_fin');
             $table->decimal('total_asignaciones', 18, 2)->default(0);
             $table->decimal('total_deducciones', 18, 2)->default(0);
             $table->decimal('total_neto', 18, 2)->default(0);
-            $table->enum('estado', ['BORRADOR', 'APROBADA', 'PAGADA'])->default('BORRADOR');
+            $table->string('estado', 30)->default('BORRADOR');
             $table->foreignId('comprobante_diario_id')->nullable()->constrained('comprobantes_diario')->nullOnDelete();
             $table->foreignId('usuario_id')->constrained('usuarios');
             $table->timestamps();
@@ -86,7 +86,7 @@ return new class extends Migration
             $table->foreignId('nomina_id')->constrained('nominas')->cascadeOnDelete();
             $table->foreignId('empleado_id')->constrained('empleados');
             $table->foreignId('concepto_nomina_id')->constrained('conceptos_nomina');
-            $table->enum('tipo', ['ASIGNACION', 'DEDUCCION']);
+            $table->string('tipo', 30);
             $table->decimal('cantidad_horas', 6, 2)->default(0);
             $table->decimal('monto', 18, 2);
             $table->timestamps();

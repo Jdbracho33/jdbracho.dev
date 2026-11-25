@@ -69,7 +69,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
 
             <!-- Tarjeta Informativa de Capacidad y Licencia de Usuarios (Master Distribuidor) -->
             <div class="bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border {{ !$puedeCrearMas ? 'border-rose-500/50 ring-1 ring-rose-500/30' : ($porcentajeUso >= 80 ? 'border-amber-500/40' : 'border-slate-800') }} rounded-2xl p-4 shadow-xl">

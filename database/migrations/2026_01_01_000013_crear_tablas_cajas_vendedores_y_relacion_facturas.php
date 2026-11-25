@@ -75,13 +75,15 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('clientes', function (Blueprint $table) {
+        $isSqlite = DB::getDriverName() === 'sqlite';
+
+        Schema::table('clientes', function (Blueprint $table) use ($isSqlite) {
             if (Schema::hasColumn('clientes', 'ultimo_vendedor_id')) {
-                $table->dropForeign(['ultimo_vendedor_id']);
+                if (!$isSqlite) $table->dropForeign(['ultimo_vendedor_id']);
                 $table->dropColumn('ultimo_vendedor_id');
             }
             if (Schema::hasColumn('clientes', 'ultima_caja_id')) {
-                $table->dropForeign(['ultima_caja_id']);
+                if (!$isSqlite) $table->dropForeign(['ultima_caja_id']);
                 $table->dropColumn('ultima_caja_id');
             }
             if (Schema::hasColumn('clientes', 'ultima_atencion_en')) {
@@ -89,13 +91,13 @@ return new class extends Migration
             }
         });
 
-        Schema::table('facturas', function (Blueprint $table) {
+        Schema::table('facturas', function (Blueprint $table) use ($isSqlite) {
             if (Schema::hasColumn('facturas', 'caja_id')) {
-                $table->dropForeign(['caja_id']);
+                if (!$isSqlite) $table->dropForeign(['caja_id']);
                 $table->dropColumn(['caja_id', 'caja_nombre']);
             }
             if (Schema::hasColumn('facturas', 'vendedor_id')) {
-                $table->dropForeign(['vendedor_id']);
+                if (!$isSqlite) $table->dropForeign(['vendedor_id']);
                 $table->dropColumn(['vendedor_id', 'vendedor_nombre']);
             }
         });

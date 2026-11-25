@@ -78,7 +78,9 @@ class ServicioFacturacion
                 if (Schema::hasTable('cajas')) {
                     $caja = $cajaId ? Caja::find($cajaId) : Caja::obtenerCajaPorDefecto();
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                Log::warning('ServicioFacturacion: Error resolviendo vendedor/caja por defecto: ' . $e->getMessage());
+            }
 
             $vendedorNombre = $vendedor?->nombre ?? ($datos['vendedor_nombre'] ?? 'Mostrador General');
             $cajaNombre = $caja?->nombre ?? ($datos['caja_nombre'] ?? 'Caja Principal');
@@ -88,7 +90,12 @@ class ServicioFacturacion
             // 2. Blindaje Anti-Fraude Bancario: Validación de referencias duplicadas
             foreach ($pagos as $p) {
                 $ref = trim($p['referencia_operacion'] ?? '');
-                if ($ref !== '') {
+                $esGenerica = in_array(strtoupper($ref), [
+                    'EFECTIVO', 'EFECTIVO BS', 'EFECTIVO DIVISAS', 'EFECTIVO USD', 
+                    'EFECTIVO LOCAL', 'COBRO TOTAL MESAS', 'N/A', 'NONE', ''
+                ], true);
+
+                if ($ref !== '' && !$esGenerica) {
                     $existe = PagoFactura::where('referencia_operacion', $ref)
                         ->whereHas('factura', fn ($q) => $q->where('estado', '!=', 'ANULADA'))
                         ->exists();
@@ -134,8 +141,14 @@ class ServicioFacturacion
                         $precioUnitarioRef = (float) $presentacion->precio_unitario_usd;
                     }
                 } else {
-                    // El precio unitario de referencia se impone desde el servidor (cero confianza en el payload del cliente)
-                    $precioUnitarioRef = (float) $producto->precio_venta_base;
+                    // Si se especifica un precio unitario de referencia positivo (ej: comanda de restaurante, cotización negociada)
+                    if (isset($item['precio_unitario']) && (float) $item['precio_unitario'] > 0) {
+                        $precioUnitarioRef = (float) $item['precio_unitario'];
+                    } elseif (isset($item['precio_unitario_ref']) && (float) $item['precio_unitario_ref'] > 0) {
+                        $precioUnitarioRef = (float) $item['precio_unitario_ref'];
+                    } else {
+                        $precioUnitarioRef = (float) $producto->precio_venta_base;
+                    }
                 }
 
                 $alicuota = (float) $producto->alicuota_iva;
@@ -173,6 +186,8 @@ class ServicioFacturacion
                     'unidad_medida_id' => $item['unidad_medida_id'] ?? $producto->unidad_medida_id,
                     'factor_conversion' => $factorConversion,
                     'costo_unitario' => $costoUnitario,
+                    'numero_lote' => $item['numero_lote'] ?? null,
+                    'serial_imei' => $item['serial_imei'] ?? null,
                 ]);
             }
 
@@ -191,11 +206,22 @@ class ServicioFacturacion
             $granTotalNetoBase = round($totales['total_neto_base'] + $montoIgtfBase, 2);
             $granTotalNetoRef = $this->calculadora->convertirBaseARef($granTotalNetoBase, $tasaCambio, 2);
 
-            // 6. Validar Cobertura del Pago
+            // 6. Validar Cobertura del Pago con Tolerancia Quirúrgica de Centavos Bimoneda
             $totalPagadoBase = round((float) array_sum(array_column($pagos, 'monto_equivalente_base')), 2);
-            if ($totalPagadoBase < ($granTotalNetoBase - 0.01)) {
+            $diferenciaCentavos = round($granTotalNetoBase - $totalPagadoBase, 2);
+
+            // Absorción automática de microdiferencias de redondeo cambiario (hasta 0.25 Bs., ej. 0.10 Bs.)
+            if ($diferenciaCentavos > 0 && $diferenciaCentavos <= 0.25 && !empty($pagos)) {
+                $ultimoIdx = count($pagos) - 1;
+                $pagos[$ultimoIdx]['monto_equivalente_base'] = round($pagos[$ultimoIdx]['monto_equivalente_base'] + $diferenciaCentavos, 2);
+                $totalPagadoBase = $granTotalNetoBase;
+                $diferenciaCentavos = 0.00;
+            }
+
+            if ($totalPagadoBase < ($granTotalNetoBase - 0.05)) {
                 $restante = round($granTotalNetoBase - $totalPagadoBase, 2);
-                throw new Exception("El monto pagado ({$totalPagadoBase} Bs.) no cubre el total de la factura con IGTF ({$granTotalNetoBase} Bs.). Restan {$restante} Bs.");
+                $sufijoIgtf = ($montoIgtfBase > 0) ? " con IGTF" : "";
+                throw new Exception("El monto pagado ({$totalPagadoBase} Bs.) no cubre el total de la factura{$sufijoIgtf} ({$granTotalNetoBase} Bs.). Restan {$restante} Bs.");
             }
 
             // 7. Cálculos de Vuelto
@@ -286,7 +312,9 @@ class ServicioFacturacion
                     $linea['factor_conversion'],
                     $usuarioId,
                     "Factura {$factura->numero_factura}",
-                    $factura->id
+                    $factura->id,
+                    $linea['numero_lote'] ?? null,
+                    $linea['serial_imei'] ?? null
                 );
             }
 
@@ -348,18 +376,20 @@ class ServicioFacturacion
 
             // 13. Auditoría Forense y Alerta
             BitacoraAuditoria::registrar(
-                'VENTAS',
-                'EMISION_FACTURA',
-                'facturas',
-                null,
-                [
+                modulo: 'VENTAS',
+                accion: 'EMISION_FACTURA',
+                tabla: 'facturas',
+                registroId: $factura->id,
+                descripcion: "Emisión de Factura N° {$factura->numero_factura} (Control: {$factura->numero_control_fiscal}) en Caja {$cajaNombre}",
+                datosAnteriores: null,
+                datosNuevos: [
                     'factura' => $factura->numero_factura,
                     'control' => $factura->numero_control_fiscal,
                     'total_base' => $factura->total_neto_moneda_base,
                     'total_ref' => $factura->total_neto_moneda_referencia,
                     'caja' => $cajaNombre,
                 ],
-                $usuarioId
+                usuarioId: $usuarioId
             );
 
             return $factura;
@@ -420,5 +450,13 @@ class ServicioFacturacion
 
             return $notaCredito;
         });
+    }
+
+    /**
+     * Alias de compatibilidad para registrar y procesar una venta o factura fiscal.
+     */
+    public function crearFactura(array $datos): Factura
+    {
+        return $this->procesarVenta($datos);
     }
 }

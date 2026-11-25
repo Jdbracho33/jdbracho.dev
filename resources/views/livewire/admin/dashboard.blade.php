@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-slate-950 font-sans text-slate-100 flex flex-col lg:flex-row overflow-x-hidden"
+<div class="h-screen flex bg-slate-950 font-sans text-slate-100 overflow-hidden"
      x-data="{
         notificacion: null,
         tipoNotificacion: 'info',
@@ -86,7 +86,7 @@
         </header>
 
         <!-- Contenido Central Scrollable -->
-        <main class="p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 flex-1">
+        <main class="p-6 space-y-6 flex-1">
 
             <!-- Banner Informativo de Tasa Oficial y Estado General -->
             <div class="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-slate-800/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xl">

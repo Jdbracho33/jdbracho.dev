@@ -63,45 +63,48 @@ class GestionCategorias extends Component
             abort(403, 'No posee autorización para crear o modificar categorías.');
         }
 
-        if ($this->categoriaIdEdicion) {
-            $this->validate([
-                'codigo' => 'required|min:2|max:30|unique:categorias,codigo,' . $this->categoriaIdEdicion,
-                'nombre' => 'required|min:3|max:100',
-            ]);
-            $cat = Categoria::findOrFail($this->categoriaIdEdicion);
-            $cat->update([
-                'codigo' => $this->codigo,
-                'nombre' => $this->nombre,
-                'descripcion' => $this->descripcion,
-                'activo' => $this->activo,
-            ]);
-            $accion = 'EDITAR';
-            $mensaje = "Categoría '{$cat->nombre}' actualizada.";
-        } else {
-            $this->validate([
-                'codigo' => 'required|min:2|max:30|unique:categorias,codigo',
-                'nombre' => 'required|min:3|max:100',
-            ]);
-            $cat = Categoria::create([
-                'codigo' => $this->codigo,
-                'nombre' => $this->nombre,
-                'descripcion' => $this->descripcion,
-                'activo' => $this->activo,
-            ]);
-            $accion = 'CREAR';
-            $mensaje = "Nueva categoría '{$cat->nombre}' registrada con éxito.";
-        }
+        $mensaje = '';
+        DB::transaction(function () use (&$mensaje) {
+            if ($this->categoriaIdEdicion) {
+                $this->validate([
+                    'codigo' => 'required|min:2|max:30|unique:categorias,codigo,' . $this->categoriaIdEdicion,
+                    'nombre' => 'required|min:3|max:100',
+                ]);
+                $cat = Categoria::lockForUpdate()->findOrFail($this->categoriaIdEdicion);
+                $cat->update([
+                    'codigo' => $this->codigo,
+                    'nombre' => $this->nombre,
+                    'descripcion' => $this->descripcion,
+                    'activo' => $this->activo,
+                ]);
+                $accion = 'EDITAR';
+                $mensaje = "Categoría '{$cat->nombre}' actualizada.";
+            } else {
+                $this->validate([
+                    'codigo' => 'required|min:2|max:30|unique:categorias,codigo',
+                    'nombre' => 'required|min:3|max:100',
+                ]);
+                $cat = Categoria::create([
+                    'codigo' => $this->codigo,
+                    'nombre' => $this->nombre,
+                    'descripcion' => $this->descripcion,
+                    'activo' => $this->activo,
+                ]);
+                $accion = 'CREAR';
+                $mensaje = "Nueva categoría '{$cat->nombre}' registrada con éxito.";
+            }
 
-        BitacoraAuditoria::create([
-            'usuario_id' => Auth::id(),
-            'modulo' => 'CATEGORIAS',
-            'accion' => $accion,
-            'tabla' => 'categorias',
-            'registro_id' => $cat->id,
-            'datos_nuevos' => $cat->only(['codigo', 'nombre', 'activo']),
-            'direccion_ip' => request()->ip(),
-            'agente_usuario' => request()->userAgent(),
-        ]);
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'CATEGORIAS',
+                'accion' => $accion,
+                'tabla' => 'categorias',
+                'registro_id' => $cat->id,
+                'datos_nuevos' => $cat->only(['codigo', 'nombre', 'activo']),
+                'direccion_ip' => request()->ip(),
+                'agente_usuario' => request()->userAgent(),
+            ]);
+        });
 
         $this->mostrarModal = false;
         $this->dispatch('alerta', ['tipo' => 'success', 'mensaje' => $mensaje]);
@@ -114,9 +117,22 @@ class GestionCategorias extends Component
             abort(403, 'No posee autorización para cambiar el estado de categorías.');
         }
 
-        $cat = Categoria::findOrFail($id);
-        $cat->activo = !$cat->activo;
-        $cat->save();
+        DB::transaction(function () use ($id) {
+            $cat = Categoria::lockForUpdate()->findOrFail($id);
+            $cat->activo = !$cat->activo;
+            $cat->save();
+
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'CATEGORIAS',
+                'accion' => $cat->activo ? 'ACTIVAR' : 'DESACTIVAR',
+                'tabla' => 'categorias',
+                'registro_id' => $cat->id,
+                'datos_nuevos' => ['activo' => $cat->activo],
+                'direccion_ip' => request()->ip(),
+                'agente_usuario' => request()->userAgent(),
+            ]);
+        });
 
         $this->dispatch('alerta', [
             'tipo' => 'info',
@@ -130,8 +146,8 @@ class GestionCategorias extends Component
 
         if (trim($this->busqueda) !== '') {
             $query->where(function ($q) {
-                $q->where('nombre', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo', 'like', '%' . $this->busqueda . '%');
+                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo', '%' . $this->busqueda . '%', caseSensitive: false);
             });
         }
 

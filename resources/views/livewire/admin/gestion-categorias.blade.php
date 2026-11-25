@@ -57,7 +57,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-sm">
                 <div class="relative w-full max-w-md">
                     <input type="text" 

@@ -88,12 +88,14 @@
                         <span>📋</span>
                         <span>Comprobantes de Retención IVA (14 Caracteres)</span>
                     </button>
+                    @if(\App\Models\ConfiguracionSistema::moduloHabilitado('boletos'))
                     <button type="button" 
                             wire:click="cambiarPestana('boletos')"
                             class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 {{ $pestanaActiva === 'boletos' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800' }}">
                         <span>✈️</span>
                         <span>Boletos Aéreos / Transporte (14 Caracteres)</span>
                     </button>
+                    @endif
                 </div>
 
                 @if($pestanaActiva === 'retenciones')
@@ -103,7 +105,7 @@
                         <span>➕</span>
                         <span>Emitir Comprobante de Retención</span>
                     </button>
-                @elseif($pestanaActiva === 'boletos')
+                @elseif($pestanaActiva === 'boletos' && \App\Models\ConfiguracionSistema::moduloHabilitado('boletos'))
                     <button type="button" 
                             wire:click="abrirModalCrearBoleto"
                             class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-md shadow-emerald-600/30 flex items-center space-x-1.5 transition">
@@ -601,7 +603,7 @@
                     </div>
                 </div>
 
-            @elseif($pestanaActiva === 'boletos')
+            @elseif($pestanaActiva === 'boletos' && \App\Models\ConfiguracionSistema::moduloHabilitado('boletos'))
                 <!-- MÓDULO DE BOLETOS AÉREOS / TRANSPORTE DE PASAJEROS (Providencia SNAT/2011/00071 y PA 00093) -->
                 <div class="space-y-4">
                     <!-- Banner Informativo Legal SENIAT -->
@@ -1190,18 +1192,26 @@
                     </div>
 
                     <!-- Botones de Acción -->
-                    <div class="pt-2 flex items-center justify-end space-x-2 border-t border-slate-800">
+                    <div class="pt-2 flex items-center justify-between border-t border-slate-800">
                         <button type="button" 
-                                wire:click="cerrarModalAnulacion"
-                                class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
-                            Cancelar
+                                wire:click="solicitarAutorizacionAnulacion"
+                                class="px-3 py-2 bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/40 rounded-xl text-xs font-bold transition flex items-center space-x-1 cursor-pointer">
+                            <span>🛡️</span>
+                            <span>Pedir PIN Supervisor</span>
                         </button>
-                        <button type="submit" 
-                                wire:loading.attr="disabled"
-                                class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-600/30 flex items-center space-x-1.5 transition disabled:opacity-50">
-                            <span wire:loading.remove wire:target="procesarAnulacionFactura">Confirmar y Emitir Nota de Crédito</span>
-                            <span wire:loading wire:target="procesarAnulacionFactura">Procesando Nota de Crédito...</span>
-                        </button>
+                        <div class="flex items-center space-x-2">
+                            <button type="button" 
+                                    wire:click="cerrarModalAnulacion"
+                                    class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition cursor-pointer">
+                                Cancelar
+                            </button>
+                            <button type="submit" 
+                                    wire:loading.attr="disabled"
+                                    class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-rose-600/30 flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer">
+                                <span wire:loading.remove wire:target="procesarAnulacionFactura">Confirmar Nota de Crédito</span>
+                                <span wire:loading wire:target="procesarAnulacionFactura">Procesando...</span>
+                            </button>
+                        </div>
                     </div>
 
                 </form>

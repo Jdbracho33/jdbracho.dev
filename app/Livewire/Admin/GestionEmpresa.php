@@ -118,52 +118,54 @@ class GestionEmpresa extends Component
             $this->logo = null;
         }
 
-        $empresa->nombre_razon_social = trim($this->nombreRazonSocial);
-        $empresa->nombre_comercial = trim($this->nombreComercial) ?: null;
-        $empresa->identificacion_fiscal = strtoupper(trim($this->identificacionFiscal));
-        $empresa->condicion_seniat = $this->condicionSeniat;
-        $empresa->aplica_igtf_divisas = $this->aplicaIgtfDivisas;
-        $empresa->porcentaje_igtf = $this->porcentajeIgtf;
-        $empresa->numero_providencia_seniat = trim($this->numeroProvidenciaSeniat) ?: 'SNAT/2011/00071';
-        $empresa->datos_imprenta_autorizada = trim($this->datosImprentaAutorizada) ?: null;
-        $empresa->rango_control_asignado = trim($this->rangoControlAsignado) ?: null;
-        $empresa->propietario_representante = trim($this->propietarioRepresentante) ?: null;
-        $empresa->direccion = trim($this->direccion) ?: null;
-        $empresa->ciudad = trim($this->ciudad) ?: null;
-        $empresa->telefono_principal = trim($this->telefonoPrincipal) ?: null;
-        $empresa->telefono_secundario = trim($this->telefonoSecundario) ?: null;
-        $empresa->email = trim($this->email) ?: null;
-        $empresa->slogan = trim($this->slogan) ?: null;
-        $empresa->pie_factura = trim($this->pieFactura) ?: null;
-        $empresa->save();
+        DB::transaction(function () use ($empresa) {
+            $empresa->nombre_razon_social = trim($this->nombreRazonSocial);
+            $empresa->nombre_comercial = trim($this->nombreComercial) ?: null;
+            $empresa->identificacion_fiscal = strtoupper(trim($this->identificacionFiscal));
+            $empresa->condicion_seniat = $this->condicionSeniat;
+            $empresa->aplica_igtf_divisas = $this->aplicaIgtfDivisas;
+            $empresa->porcentaje_igtf = $this->porcentajeIgtf;
+            $empresa->numero_providencia_seniat = trim($this->numeroProvidenciaSeniat) ?: 'SNAT/2011/00071';
+            $empresa->datos_imprenta_autorizada = trim($this->datosImprentaAutorizada) ?: null;
+            $empresa->rango_control_asignado = trim($this->rangoControlAsignado) ?: null;
+            $empresa->propietario_representante = trim($this->propietarioRepresentante) ?: null;
+            $empresa->direccion = trim($this->direccion) ?: null;
+            $empresa->ciudad = trim($this->ciudad) ?: null;
+            $empresa->telefono_principal = trim($this->telefonoPrincipal) ?: null;
+            $empresa->telefono_secundario = trim($this->telefonoSecundario) ?: null;
+            $empresa->email = trim($this->email) ?: null;
+            $empresa->slogan = trim($this->slogan) ?: null;
+            $empresa->pie_factura = trim($this->pieFactura) ?: null;
+            $empresa->save();
 
-        $this->logoActualUrl = $empresa->logo_url;
+            $this->logoActualUrl = $empresa->logo_url;
 
-        // Actualizar parámetros globales de rubro y gastronomía
-        $config = \App\Models\ConfiguracionSistema::obtener();
-        $config->update([
-            'modo_operacion' => $this->modoOperacion,
-            'porcentaje_servicio' => $this->porcentajeServicio,
-            'cobrar_servicio_por_defecto' => $this->cobrarServicioPorDefecto,
-            'imprimir_comanda_cocina' => $this->imprimirComandaCocina,
-        ]);
+            // Actualizar parámetros globales de rubro y gastronomía
+            $config = \App\Models\ConfiguracionSistema::obtener();
+            $config->update([
+                'modo_operacion' => $this->modoOperacion,
+                'porcentaje_servicio' => $this->porcentajeServicio,
+                'cobrar_servicio_por_defecto' => $this->cobrarServicioPorDefecto,
+                'imprimir_comanda_cocina' => $this->imprimirComandaCocina,
+            ]);
 
-        // Registrar en bitácora de auditoría
-        BitacoraAuditoria::create([
-            'usuario_id' => Auth::id(),
-            'modulo' => 'CONFIGURACION',
-            'accion' => 'ACTUALIZAR_DATOS_EMPRESA',
-            'tabla' => 'empresa',
-            'registro_id' => $empresa->id,
-            'datos_nuevos' => [
-                'nombre' => $empresa->nombre_razon_social,
-                'rif' => $empresa->identificacion_fiscal,
-                'condicion_seniat' => $empresa->condicion_seniat,
-                'igtf' => $empresa->aplica_igtf_divisas,
-            ],
-            'direccion_ip' => request()->ip(),
-            'agente_usuario' => request()->userAgent(),
-        ]);
+            // Registrar en bitácora de auditoría
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'CONFIGURACION',
+                'accion' => 'ACTUALIZAR_DATOS_EMPRESA',
+                'tabla' => 'empresa',
+                'registro_id' => $empresa->id,
+                'datos_nuevos' => [
+                    'nombre' => $empresa->nombre_razon_social,
+                    'rif' => $empresa->identificacion_fiscal,
+                    'condicion_seniat' => $empresa->condicion_seniat,
+                    'igtf' => $empresa->aplica_igtf_divisas,
+                ],
+                'direccion_ip' => request()->ip(),
+                'agente_usuario' => request()->userAgent(),
+            ]);
+        });
 
         $this->dispatch('alerta', [
             'tipo' => 'success',

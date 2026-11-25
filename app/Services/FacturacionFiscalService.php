@@ -185,12 +185,14 @@ class FacturacionFiscalService
 
             // Auditoría forense
             BitacoraAuditoria::registrar(
-                'VENTAS',
-                'EMISION_NOTA_CREDITO',
-                'facturas',
-                $facturaOriginal->toArray(),
-                $notaCredito->toArray(),
-                $usuarioId
+                modulo: 'VENTAS',
+                accion: 'EMISION_NOTA_CREDITO',
+                tabla: 'facturas',
+                registroId: $notaCredito->id,
+                descripcion: "Emisión de Nota de Crédito {$notaCredito->numero_factura} compensando factura {$facturaOriginal->numero_factura}",
+                datosAnteriores: $facturaOriginal->toArray(),
+                datosNuevos: $notaCredito->toArray(),
+                usuarioId: $usuarioId
             );
 
             return $notaCredito;

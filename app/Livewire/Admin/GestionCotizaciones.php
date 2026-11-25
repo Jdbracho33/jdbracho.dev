@@ -292,10 +292,10 @@ class GestionCotizaciones extends Component
         if (trim($this->busqueda) !== '') {
             $term = '%' . trim($this->busqueda) . '%';
             $query->where(function ($q) use ($term) {
-                $q->where('numero_cotizacion', 'like', $term)
+                $q->whereLike('numero_cotizacion', $term, caseSensitive: false)
                   ->orWhereHas('cliente', function ($qc) use ($term) {
-                      $qc->where('nombre_razon_social', 'like', $term)
-                         ->orWhere('numero_documento', 'like', $term);
+                      $qc->whereLike('nombre_razon_social', $term, caseSensitive: false)
+                         ->orWhereLike('numero_documento', $term, caseSensitive: false);
                   });
             });
         }

@@ -475,8 +475,8 @@ class GestionContabilidad extends Component
             ->with(['subcuentas:id,codigo,nombre,tipo,nivel,cuenta_padre_id,permite_movimiento,activo']);
         if (trim($this->busquedaCuenta) !== '') {
             $queryCuentas->where(function ($q) {
-                $q->where('codigo', 'like', $this->busquedaCuenta . '%')
-                  ->orWhere('nombre', 'like', '%' . $this->busquedaCuenta . '%');
+                $q->whereLike('codigo', $this->busquedaCuenta . '%', caseSensitive: false)
+                  ->orWhereLike('nombre', '%' . $this->busquedaCuenta . '%', caseSensitive: false);
             });
         }
 
@@ -492,9 +492,9 @@ class GestionContabilidad extends Component
             ])->latest('fecha');
         if (trim($this->busquedaAsiento) !== '') {
             $queryDiario->where(function ($q) {
-                $q->where('numero_asiento', 'like', '%' . $this->busquedaAsiento . '%')
-                  ->orWhere('concepto', 'like', '%' . $this->busquedaAsiento . '%')
-                  ->orWhere('documento_referencia', 'like', '%' . $this->busquedaAsiento . '%');
+                $q->whereLike('numero_asiento', '%' . $this->busquedaAsiento . '%', caseSensitive: false)
+                  ->orWhereLike('concepto', '%' . $this->busquedaAsiento . '%', caseSensitive: false)
+                  ->orWhereLike('documento_referencia', '%' . $this->busquedaAsiento . '%', caseSensitive: false);
             });
         }
 

@@ -11,6 +11,10 @@ use App\Models\ProductoCombo;
 use App\Models\ProductoComboItem;
 use App\Models\ProductoLote;
 use App\Models\ProductoSerial;
+use App\Models\TrasladoMercancia;
+use App\Models\DetalleTrasladoMercancia;
+use App\Models\TomaInventario;
+use App\Models\DetalleTomaInventario;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -315,6 +319,9 @@ class KardexInventarioService
             throw new Exception("El combo '{$productoCombo->nombre}' no tiene componentes configurados.");
         }
 
+        // Ordenamiento canónico por ID de componente para evitar interbloqueos (Deadlocks) en MySQL y PostgreSQL
+        $items = $items->sortBy('producto_componente_id');
+
         foreach ($items as $combo) {
             $componenteId = $combo->producto_componente_id;
             $cantRequeridaFactor = (float) ($combo->cantidad ?? $combo->cantidad_requerida ?? 1.0);
@@ -377,7 +384,7 @@ class KardexInventarioService
     /**
      * Procesar salida respetando el principio FEFO (First Expired, First Out).
      */
-    protected function procesarSalidaLoteFEFO(int $productoId, int $depositoId, float $cantidadRequerida, ?string $numeroLote): void
+    public function procesarSalidaLoteFEFO(int $productoId, int $depositoId, float $cantidadRequerida, ?string $numeroLote = null): void
     {
         $query = ProductoLote::where('producto_id', $productoId)
             ->where('deposito_id', $depositoId)
@@ -411,7 +418,7 @@ class KardexInventarioService
     /**
      * Marcar un serial/IMEI como facturado y registrar fecha de salida.
      */
-    protected function marcarSerialFacturado(int $productoId, string $serialImei, ?int $facturaId): void
+    public function marcarSerialFacturado(int $productoId, string $serialImei, ?int $facturaId = null): void
     {
         $serial = ProductoSerial::where('producto_id', $productoId)
             ->where('serial_imei', $serialImei)
@@ -425,5 +432,67 @@ class KardexInventarioService
             $serial->fecha_salida = now();
             $serial->save();
         }
+    }
+
+    /**
+     * Registrar ajuste por toma física (sobrante o faltante) en inventario y Kárdex.
+     */
+    public function registrarAjusteInventario(
+        int $productoId,
+        int $depositoId,
+        float $cantidadDiferencia,
+        int $usuarioId,
+        string $motivo,
+        ?int $tomaInventarioId = null
+    ): array {
+        ServicioPeriodoFiscal::validarFechaAbierta(now());
+
+        $producto = Producto::lockForUpdate()->findOrFail($productoId);
+        $stockActual = InventarioDeposito::obtenerOCrear($producto->id, $depositoId);
+
+        $tipoMovimiento = $cantidadDiferencia > 0 ? 'ENTRADA' : 'SALIDA';
+        $cantidadAbs = abs($cantidadDiferencia);
+
+        if ($tipoMovimiento === 'ENTRADA') {
+            $stockActual->cantidad_disponible = round($stockActual->cantidad_disponible + $cantidadAbs, 4);
+        } else {
+            $stockActual->cantidad_disponible = max(0, round($stockActual->cantidad_disponible - $cantidadAbs, 4));
+        }
+        $stockActual->save();
+
+        $correlativoMov = CorrelativoFiscal::obtenerSiguienteCorrelativo('MOVIMIENTO_INVENTARIO');
+        $movimiento = MovimientoInventario::create([
+            'correlativo' => $correlativoMov['numero_documento'],
+            'tipo_movimiento' => $tipoMovimiento,
+            'deposito_id' => $depositoId,
+            'producto_id' => $producto->id,
+            'deposito_origen_id' => $tipoMovimiento === 'SALIDA' ? $depositoId : null,
+            'deposito_destino_id' => $tipoMovimiento === 'ENTRADA' ? $depositoId : null,
+            'documento_tipo' => 'AJUSTE',
+            'documento_id' => $tomaInventarioId,
+            'motivo' => $motivo,
+            'fecha' => now(),
+            'usuario_id' => $usuarioId,
+        ]);
+
+        $costoUnitario = (float) $producto->costo_promedio;
+        $subtotalCosto = round($costoUnitario * $cantidadAbs, 4);
+
+        DetalleMovimientoInventario::create([
+            'movimiento_inventario_id' => $movimiento->id,
+            'producto_id' => $producto->id,
+            'unidad_medida_id' => $producto->unidad_medida_id,
+            'cantidad' => $cantidadAbs,
+            'cantidad_base' => $cantidadAbs,
+            'costo_unitario' => $costoUnitario,
+            'subtotal_costo' => $subtotalCosto,
+        ]);
+
+        return [
+            'tipo_movimiento' => $tipoMovimiento,
+            'cantidad_ajustada' => $cantidadAbs,
+            'stock_nuevo' => $stockActual->cantidad_disponible,
+            'impacto_financiero' => $subtotalCosto,
+        ];
     }
 }

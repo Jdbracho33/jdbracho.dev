@@ -60,7 +60,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
             <!-- Barra de Filtros -->
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
@@ -403,10 +403,20 @@
                                         <label class="block font-semibold text-slate-300 text-xs mb-1">Unidad de Medida de Receta:</label>
                                         <select wire:model="unidad_receta" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
                                             <option value="UNIDAD">Unidades (UND)</option>
+                                            <option value="PLATO">Platos Servidos (PLATO)</option>
+                                            <option value="PORCION">Porciones (PORC)</option>
                                             <option value="GRAMO">Gramos (g) / Kilogramos (Kg)</option>
                                             <option value="MILILITRO">Mililitros (ml) / Litros (L)</option>
                                         </select>
                                     </div>
+
+                                    @if($tipo_producto === 'RECETA')
+                                        <div class="sm:col-span-2">
+                                            <label class="block font-semibold text-slate-300 text-xs mb-1">Rendimiento del Lote (Platos / Porciones que rinde la receta):</label>
+                                            <input type="number" step="0.5" min="0.1" wire:model.live.debounce.300ms="rendimiento_porciones" wire:change="recalcularCostoDesdeReceta" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold" placeholder="1.0">
+                                            <span class="text-[10px] text-slate-500 block">Ej: Si de 1kg arroz + 3kg mortadela + 1 aceite salen 5 platos, indica 5.0.</span>
+                                        </div>
+                                    @endif
                                 </div>
                             @endif
                         </div>

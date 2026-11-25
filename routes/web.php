@@ -18,6 +18,8 @@ use App\Livewire\Admin\GestionPrecios;
 use App\Livewire\Admin\GestionProductos;
 use App\Livewire\Admin\GestionProveedores;
 use App\Livewire\Admin\GestionSucursales;
+use App\Livewire\Admin\GestionTomasInventario;
+use App\Livewire\Admin\GestionTraslados;
 use App\Livewire\Admin\GestionUsuarios;
 use App\Livewire\Admin\GestionVendedoresCajas;
 use App\Livewire\Admin\PanelCarpetas;
@@ -27,6 +29,7 @@ use App\Livewire\Auth\LoginSecretoSuperAdmin;
 use App\Livewire\PuntoVenta;
 use App\Livewire\Restaurante\MonitorCocina;
 use App\Livewire\Restaurante\PosRestaurante;
+use App\Livewire\Restaurante\ProduccionCocina;
 use App\Models\ConfiguracionSistema;
 use App\Services\ServicioBaseDatos;
 use Illuminate\Http\Request;
@@ -37,10 +40,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     if (Auth::check()) {
         $user = Auth::user();
-        if ($user->esSuperAdmin() || $user->tieneRol('Administrador')) {
-            return redirect()->route('admin.dashboard');
+        if ($user->esSuperAdmin()) {
+            return redirect()->route('admin.carpetas');
         }
-        return redirect()->route('pos');
+        return redirect()->route('admin.dashboard');
     }
     return view('welcome');
 })->name('home');
@@ -106,6 +109,12 @@ Route::middleware('auth')->group(function () {
     // 7.1. Manejo de Sucursales y Tiendas (Red Multisucursal)
     Route::get('/admin/sucursales', GestionSucursales::class)->name('admin.sucursales');
 
+    // 7.2. Traslados entre Depósitos / Sucursales
+    Route::get('/admin/traslados', GestionTraslados::class)->name('admin.traslados');
+
+    // 7.3. Tomas de Inventario Físico y Conteo Cíclico
+    Route::get('/admin/tomas-inventario', GestionTomasInventario::class)->name('admin.tomas_inventario');
+
     // 8. Contabilidad Automatizada, Libro Diario y Auditoría
     Route::get('/admin/contabilidad', GestionContabilidad::class)->name('admin.contabilidad');
 
@@ -126,6 +135,9 @@ Route::middleware('auth')->group(function () {
 
     // 10.2. Monitor de Cocina y Despacho en Vivo (KDS)
     Route::get('/restaurante/kds', MonitorCocina::class)->name('cocina.monitor');
+
+    // 10.3. Producción de Cocina, Reporte de Platillos y Control de Recetas
+    Route::get('/restaurante/produccion', ProduccionCocina::class)->name('cocina.produccion');
 
     // 11. Consulta y Visualización de Facturas del Día e Historial
     Route::get('/admin/facturas', GestionFacturas::class)->name('admin.facturas');

@@ -79,6 +79,7 @@ class GestionProductos extends Component
     public string $tipo_producto = 'SIMPLE'; // SIMPLE, COMBO, RECETA, INSUMO
     public string $estacion_preparacion = 'NINGUNA'; // NINGUNA, COCINA, BARRA
     public string $unidad_receta = 'UNIDAD'; // UNIDAD, GRAMO, MILILITRO
+    public float $rendimiento_porciones = 1.0; // Cantidad de platos/porciones que rinde la receta
     public array $recetaIngredientes = [];
     public string $busquedaInsumo = '';
     public string $pestanaActiva = 'general'; // general, combo, presentaciones, receta
@@ -91,9 +92,11 @@ class GestionProductos extends Component
 
     // Calculadora para sumar mercancía existente
     public bool $mostrarCalculadoraStock = false;
+    #[Locked]
     public ?int $productoStockId = null;
     public ?string $productoStockNombre = '';
     public ?string $productoStockCodigo = '';
+    #[Locked]
     public ?string $productoStockUnidad = 'UND';
     public int $depositoStockId = 1;
     public float $stockActualExistente = 0.0;
@@ -108,6 +111,7 @@ class GestionProductos extends Component
 
     // Modal Multisucursal: Existencias en Red de Sucursales
     public bool $mostrarModalStockMultisucursal = false;
+    #[Locked]
     public ?int $productoMultisucursalId = null;
 
     public function consultarStockMultisucursal(int $productoId): void
@@ -340,9 +344,9 @@ class GestionProductos extends Component
 
         if (trim($this->busquedaComponente) !== '') {
             $q->where(function ($sub) {
-                $sub->where('nombre', 'like', '%' . $this->busquedaComponente . '%')
-                    ->orWhere('codigo_interno', 'like', '%' . $this->busquedaComponente . '%')
-                    ->orWhere('codigo_barras', 'like', '%' . $this->busquedaComponente . '%');
+                $sub->whereLike('nombre', '%' . $this->busquedaComponente . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_interno', '%' . $this->busquedaComponente . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_barras', '%' . $this->busquedaComponente . '%', caseSensitive: false);
             });
         }
 
@@ -534,7 +538,8 @@ class GestionProductos extends Component
             $costoTotal += $subtotal;
         }
 
-        $this->costo_promedio = round($costoTotal, 4);
+        $rendimiento = max(0.01, (float) $this->rendimiento_porciones);
+        $this->costo_promedio = round($costoTotal / $rendimiento, 4);
 
         if ($this->margenGananciaPorcentaje > 0 && $this->costo_promedio > 0) {
             $this->precio_venta_base = round($this->costo_promedio * (1 + ($this->margenGananciaPorcentaje / 100)), 2);
@@ -551,9 +556,9 @@ class GestionProductos extends Component
         return Producto::with('unidadMedida')
             ->where('activo', true)
             ->where(function ($q) use ($term) {
-                $q->where('nombre', 'like', "%{$term}%")
-                  ->orWhere('codigo_interno', 'like', "%{$term}%")
-                  ->orWhere('codigo_barras', 'like', "%{$term}%");
+                $q->whereLike('nombre', "%{$term}%", caseSensitive: false)
+                  ->orWhereLike('codigo_interno', "%{$term}%", caseSensitive: false)
+                  ->orWhereLike('codigo_barras', "%{$term}%", caseSensitive: false);
             })
             ->when($this->productoIdEdicion, fn($q) => $q->where('id', '!=', $this->productoIdEdicion))
             ->take(8)
@@ -631,6 +636,7 @@ class GestionProductos extends Component
         $this->tipo_producto = 'SIMPLE';
         $this->estacion_preparacion = 'NINGUNA';
         $this->unidad_receta = 'UNIDAD';
+        $this->rendimiento_porciones = 1.0;
         $this->componentesCombo = [];
         $this->presentacionesMayor = [];
         $this->recetaIngredientes = [];
@@ -673,6 +679,7 @@ class GestionProductos extends Component
         $this->tipo_producto = $p->tipo_producto ?? ($p->es_combo ? 'COMBO' : 'SIMPLE');
         $this->estacion_preparacion = $p->estacion_preparacion ?? 'NINGUNA';
         $this->unidad_receta = $p->unidad_receta ?? 'UNIDAD';
+        $this->rendimiento_porciones = (float) ($p->rendimiento_porciones > 0 ? $p->rendimiento_porciones : 1.0);
         $this->busquedaComponente = '';
         $this->busquedaInsumo = '';
         $this->pestanaActiva = $this->tipo_producto === 'RECETA' ? 'receta' : ($this->es_combo ? 'combo' : 'general');
@@ -792,166 +799,171 @@ class GestionProductos extends Component
             'imagen_url.max' => 'El enlace o ruta de la imagen no puede tener más de 255 caracteres.',
         ];
 
-        if ($this->productoIdEdicion) {
-            $this->validate(array_merge($reglasComunes, [
-                'codigo_interno' => 'required|max:50|unique:productos,codigo_interno,' . $this->productoIdEdicion,
-                'codigo_barras' => 'nullable|max:60|unique:productos,codigo_barras,' . $this->productoIdEdicion,
-            ]), $mensajesValidacion);
+        $mensaje = '';
+        DB::transaction(function () use ($reglasComunes, $mensajesValidacion, &$mensaje) {
+            if ($this->productoIdEdicion) {
+                $this->validate(array_merge($reglasComunes, [
+                    'codigo_interno' => 'required|max:50|unique:productos,codigo_interno,' . $this->productoIdEdicion,
+                    'codigo_barras' => 'nullable|max:60|unique:productos,codigo_barras,' . $this->productoIdEdicion,
+                ]), $mensajesValidacion);
 
-            $p = Producto::findOrFail($this->productoIdEdicion);
-            $p->update([
-                'nombre' => $this->nombre,
-                'codigo_interno' => $this->codigo_interno,
-                'codigo_barras' => $this->codigo_barras ?: null,
-                'descripcion' => $this->descripcion,
-                'categoria_id' => $this->categoria_id,
-                'unidad_medida_id' => $this->unidad_medida_id,
-                'costo_promedio' => $this->costo_promedio,
-                'ultimo_costo' => $this->costo_promedio,
-                'precio_venta_base' => $this->precio_venta_base,
-                'alicuota_iva' => $this->alicuota_iva,
-                'stock_minimo' => $this->stock_minimo,
-                'stock_maximo' => $this->stock_maximo,
-                'imagen_url' => $this->imagen_url,
-                'es_pesable' => $this->es_pesable,
-                'es_combo' => $this->es_combo,
-                'tipo_producto' => $this->tipo_producto,
-                'estacion_preparacion' => $this->estacion_preparacion,
-                'unidad_receta' => $this->unidad_receta,
-                'unidades_por_caja' => max(0.0001, (float) $this->unidades_por_caja),
-                'activo' => $this->activo,
-            ]);
+                $p = Producto::lockForUpdate()->findOrFail($this->productoIdEdicion);
+                $p->update([
+                    'nombre' => $this->nombre,
+                    'codigo_interno' => $this->codigo_interno,
+                    'codigo_barras' => $this->codigo_barras ?: null,
+                    'descripcion' => $this->descripcion,
+                    'categoria_id' => $this->categoria_id,
+                    'unidad_medida_id' => $this->unidad_medida_id,
+                    'costo_promedio' => $this->costo_promedio,
+                    'ultimo_costo' => $this->costo_promedio,
+                    'precio_venta_base' => $this->precio_venta_base,
+                    'alicuota_iva' => $this->alicuota_iva,
+                    'stock_minimo' => $this->stock_minimo,
+                    'stock_maximo' => $this->stock_maximo,
+                    'imagen_url' => $this->imagen_url,
+                    'es_pesable' => $this->es_pesable,
+                    'es_combo' => $this->es_combo,
+                    'tipo_producto' => $this->tipo_producto,
+                    'estacion_preparacion' => $this->estacion_preparacion,
+                    'unidad_receta' => $this->unidad_receta,
+                    'rendimiento_porciones' => max(0.01, (float) $this->rendimiento_porciones),
+                    'unidades_por_caja' => max(0.0001, (float) $this->unidades_por_caja),
+                    'activo' => $this->activo,
+                ]);
 
-            $accion = 'EDITAR';
-            $mensaje = "Producto '{$p->nombre}' actualizado con éxito.";
-        } else {
-            $this->validate(array_merge($reglasComunes, [
-                'codigo_interno' => 'required|max:50|unique:productos,codigo_interno',
-                'codigo_barras' => 'nullable|max:60|unique:productos,codigo_barras',
-            ]), $mensajesValidacion);
+                $accion = 'EDITAR';
+                $mensaje = "Producto '{$p->nombre}' actualizado con éxito.";
+            } else {
+                $this->validate(array_merge($reglasComunes, [
+                    'codigo_interno' => 'required|max:50|unique:productos,codigo_interno',
+                    'codigo_barras' => 'nullable|max:60|unique:productos,codigo_barras',
+                ]), $mensajesValidacion);
 
-            $p = Producto::create([
-                'nombre' => $this->nombre,
-                'codigo_interno' => $this->codigo_interno,
-                'codigo_barras' => $this->codigo_barras ?: null,
-                'descripcion' => $this->descripcion,
-                'categoria_id' => $this->categoria_id,
-                'unidad_medida_id' => $this->unidad_medida_id,
-                'costo_promedio' => $this->costo_promedio,
-                'ultimo_costo' => $this->costo_promedio,
-                'precio_venta_base' => $this->precio_venta_base,
-                'alicuota_iva' => $this->alicuota_iva,
-                'stock_minimo' => $this->stock_minimo,
-                'stock_maximo' => $this->stock_maximo,
-                'imagen_url' => $this->imagen_url,
-                'cuenta_inventario_codigo' => '1.1.03.01.001',
-                'cuenta_costo_codigo' => '5.1.01.01.001',
-                'cuenta_venta_codigo' => '4.1.01.01.001',
-                'es_pesable' => $this->es_pesable,
-                'es_combo' => $this->es_combo,
-                'tipo_producto' => $this->tipo_producto,
-                'estacion_preparacion' => $this->estacion_preparacion,
-                'unidad_receta' => $this->unidad_receta,
-                'unidades_por_caja' => max(0.0001, (float) $this->unidades_por_caja),
-                'activo' => $this->activo,
-            ]);
+                $p = Producto::create([
+                    'nombre' => $this->nombre,
+                    'codigo_interno' => $this->codigo_interno,
+                    'codigo_barras' => $this->codigo_barras ?: null,
+                    'descripcion' => $this->descripcion,
+                    'categoria_id' => $this->categoria_id,
+                    'unidad_medida_id' => $this->unidad_medida_id,
+                    'costo_promedio' => $this->costo_promedio,
+                    'ultimo_costo' => $this->costo_promedio,
+                    'precio_venta_base' => $this->precio_venta_base,
+                    'alicuota_iva' => $this->alicuota_iva,
+                    'stock_minimo' => $this->stock_minimo,
+                    'stock_maximo' => $this->stock_maximo,
+                    'imagen_url' => $this->imagen_url,
+                    'cuenta_inventario_codigo' => '1.1.03.01.001',
+                    'cuenta_costo_codigo' => '5.1.01.01.001',
+                    'cuenta_venta_codigo' => '4.1.01.01.001',
+                    'es_pesable' => $this->es_pesable,
+                    'es_combo' => $this->es_combo,
+                    'tipo_producto' => $this->tipo_producto,
+                    'estacion_preparacion' => $this->estacion_preparacion,
+                    'unidad_receta' => $this->unidad_receta,
+                    'rendimiento_porciones' => max(0.01, (float) $this->rendimiento_porciones),
+                    'unidades_por_caja' => max(0.0001, (float) $this->unidades_por_caja),
+                    'activo' => $this->activo,
+                ]);
 
-            // Asignar stock inicial al depósito principal (evita UniqueConstraintViolationException)
-            $dep = Deposito::where('es_principal', true)->first() ?? Deposito::first();
-            if ($dep) {
-                $invDep = InventarioDeposito::obtenerOCrear($p->id, $dep->id, max(0, (float) $this->stockInicial));
-                if ((float) $invDep->cantidad_disponible !== (float) max(0, (float) $this->stockInicial)) {
-                    $invDep->update(['cantidad_disponible' => max(0, (float) $this->stockInicial)]);
+                // Asignar stock inicial al depósito principal (evita UniqueConstraintViolationException)
+                $dep = Deposito::where('es_principal', true)->first() ?? Deposito::first();
+                if ($dep) {
+                    $invDep = InventarioDeposito::obtenerOCrear($p->id, $dep->id, max(0, (float) $this->stockInicial));
+                    if ((float) $invDep->cantidad_disponible !== (float) max(0, (float) $this->stockInicial)) {
+                        $invDep->update(['cantidad_disponible' => max(0, (float) $this->stockInicial)]);
+                    }
+                }
+
+                $accion = 'CREAR';
+                $mensaje = "Nuevo producto '{$p->nombre}' registrado en inventario.";
+            }
+
+            // Sincronizar componentes del combo
+            \App\Models\ProductoComboItem::where('producto_combo_id', $p->id)->delete();
+            if ($this->es_combo && !empty($this->componentesCombo)) {
+                foreach ($this->componentesCombo as $compItem) {
+                    \App\Models\ProductoComboItem::create([
+                        'producto_combo_id' => $p->id,
+                        'producto_componente_id' => $compItem['producto_componente_id'],
+                        'cantidad' => max(0.0001, (float) $compItem['cantidad']),
+                    ]);
+                }
+                $p->recalcularCostoCombo();
+            }
+
+            // Sincronizar ingredientes de la receta / escandallo
+            ProductoReceta::where('producto_padre_id', $p->id)->delete();
+            if ($this->tipo_producto === 'RECETA' && !empty($this->recetaIngredientes)) {
+                foreach ($this->recetaIngredientes as $recItem) {
+                    ProductoReceta::create([
+                        'producto_padre_id' => $p->id,
+                        'insumo_id' => $recItem['insumo_id'],
+                        'cantidad_requerida' => max(0.0001, (float) $recItem['cantidad_requerida']),
+                        'merma_porcentaje' => max(0.0, (float) ($recItem['merma_porcentaje'] ?? 0.0)),
+                    ]);
                 }
             }
 
-            $accion = 'CREAR';
-            $mensaje = "Nuevo producto '{$p->nombre}' registrado en inventario.";
-        }
+            // Sincronizar presentaciones mayoristas
+            $idsConservados = [];
+            foreach ($this->presentacionesMayor as $pm) {
+                $nombrePres = trim($pm['nombre'] ?? '');
+                if ($nombrePres === '') continue;
 
-        // Sincronizar componentes del combo
-        \App\Models\ProductoComboItem::where('producto_combo_id', $p->id)->delete();
-        if ($this->es_combo && !empty($this->componentesCombo)) {
-            foreach ($this->componentesCombo as $compItem) {
-                \App\Models\ProductoComboItem::create([
-                    'producto_combo_id' => $p->id,
-                    'producto_componente_id' => $compItem['producto_componente_id'],
-                    'cantidad' => max(0.0001, (float) $compItem['cantidad']),
-                ]);
-            }
-            $p->recalcularCostoCombo();
-        }
-
-        // Sincronizar ingredientes de la receta / escandallo
-        ProductoReceta::where('producto_padre_id', $p->id)->delete();
-        if ($this->tipo_producto === 'RECETA' && !empty($this->recetaIngredientes)) {
-            foreach ($this->recetaIngredientes as $recItem) {
-                ProductoReceta::create([
-                    'producto_padre_id' => $p->id,
-                    'insumo_id' => $recItem['insumo_id'],
-                    'cantidad_requerida' => max(0.0001, (float) $recItem['cantidad_requerida']),
-                    'merma_porcentaje' => max(0.0, (float) ($recItem['merma_porcentaje'] ?? 0.0)),
-                ]);
-            }
-        }
-
-        // Sincronizar presentaciones mayoristas
-        $idsConservados = [];
-        foreach ($this->presentacionesMayor as $pm) {
-            $nombrePres = trim($pm['nombre'] ?? '');
-            if ($nombrePres === '') continue;
-
-            $unidadesPres = max(1.0, (float) ($pm['unidades_por_paquete'] ?? 1.0));
-            $paqueteUsd = max(0.0, (float) ($pm['precio_paquete_usd'] ?? 0.0));
-            $unitarioUsd = (float) ($pm['precio_unitario_usd'] ?? 0.0);
-            if ($unitarioUsd <= 0 && $paqueteUsd > 0) {
-                $unitarioUsd = round($paqueteUsd / $unidadesPres, 4);
-            }
-            $codBarras = trim($pm['codigo_barras'] ?? '');
-
-            $datosPres = [
-                'producto_id' => $p->id,
-                'unidad_medida_id' => $p->unidad_medida_id,
-                'nombre' => $nombrePres,
-                'nombre_presentacion' => $nombrePres,
-                'unidades_por_paquete' => $unidadesPres,
-                'factor_conversion' => $unidadesPres,
-                'codigo_barras' => $codBarras !== '' ? $codBarras : null,
-                'precio_paquete_usd' => $paqueteUsd,
-                'precio_unitario_usd' => $unitarioUsd,
-                'precio_venta_sugerido' => $paqueteUsd,
-                'es_principal' => (bool) ($pm['es_principal'] ?? false),
-                'activo' => (bool) ($pm['activo'] ?? true),
-            ];
-
-            if (!empty($pm['id'])) {
-                $presModel = \App\Models\ProductoPresentacion::where('producto_id', $p->id)->find($pm['id']);
-                if ($presModel) {
-                    $presModel->update($datosPres);
-                    $idsConservados[] = $presModel->id;
-                    continue;
+                $unidadesPres = max(1.0, (float) ($pm['unidades_por_paquete'] ?? 1.0));
+                $paqueteUsd = max(0.0, (float) ($pm['precio_paquete_usd'] ?? 0.0));
+                $unitarioUsd = (float) ($pm['precio_unitario_usd'] ?? 0.0);
+                if ($unitarioUsd <= 0 && $paqueteUsd > 0) {
+                    $unitarioUsd = round($paqueteUsd / $unidadesPres, 4);
                 }
+                $codBarras = trim($pm['codigo_barras'] ?? '');
+
+                $datosPres = [
+                    'producto_id' => $p->id,
+                    'unidad_medida_id' => $p->unidad_medida_id,
+                    'nombre' => $nombrePres,
+                    'nombre_presentacion' => $nombrePres,
+                    'unidades_por_paquete' => $unidadesPres,
+                    'factor_conversion' => $unidadesPres,
+                    'codigo_barras' => $codBarras !== '' ? $codBarras : null,
+                    'precio_paquete_usd' => $paqueteUsd,
+                    'precio_unitario_usd' => $unitarioUsd,
+                    'precio_venta_sugerido' => $paqueteUsd,
+                    'es_principal' => (bool) ($pm['es_principal'] ?? false),
+                    'activo' => (bool) ($pm['activo'] ?? true),
+                ];
+
+                if (!empty($pm['id'])) {
+                    $presModel = \App\Models\ProductoPresentacion::where('producto_id', $p->id)->find($pm['id']);
+                    if ($presModel) {
+                        $presModel->update($datosPres);
+                        $idsConservados[] = $presModel->id;
+                        continue;
+                    }
+                }
+
+                $nuevaPres = \App\Models\ProductoPresentacion::create($datosPres);
+                $idsConservados[] = $nuevaPres->id;
             }
+            \App\Models\ProductoPresentacion::where('producto_id', $p->id)->whereNotIn('id', $idsConservados)->delete();
 
-            $nuevaPres = \App\Models\ProductoPresentacion::create($datosPres);
-            $idsConservados[] = $nuevaPres->id;
-        }
-        \App\Models\ProductoPresentacion::where('producto_id', $p->id)->whereNotIn('id', $idsConservados)->delete();
-
-        BitacoraAuditoria::create([
-            'usuario_id' => Auth::id(),
-            'modulo' => 'PRODUCTOS',
-            'accion' => $accion,
-            'tabla' => 'productos',
-            'registro_id' => $p->id,
-            'datos_nuevos' => [
-                'nombre' => $p->nombre,
-                'precio_base' => $p->precio_venta_base,
-                'costo' => $p->costo_promedio,
-            ],
-            'direccion_ip' => request()->ip(),
-            'agente_usuario' => request()->userAgent(),
-        ]);
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'PRODUCTOS',
+                'accion' => $accion,
+                'tabla' => 'productos',
+                'registro_id' => $p->id,
+                'datos_nuevos' => [
+                    'nombre' => $p->nombre,
+                    'precio_base' => $p->precio_venta_base,
+                    'costo' => $p->costo_promedio,
+                ],
+                'direccion_ip' => request()->ip(),
+                'agente_usuario' => request()->userAgent(),
+            ]);
+        });
 
         $this->mostrarModal = false;
         $this->dispatch('alerta', ['tipo' => 'success', 'mensaje' => $mensaje]);
@@ -974,7 +986,7 @@ class GestionProductos extends Component
         $query = Producto::select([
                 'id', 'codigo_barras', 'codigo_interno', 'nombre', 
                 'categoria_id', 'unidad_medida_id', 'tipo_producto', 
-                'estacion_preparacion', 'unidad_receta', 'tipo_costeo', 
+                'estacion_preparacion', 'unidad_receta', 'rendimiento_porciones', 'tipo_costeo', 
                 'costo_promedio', 'ultimo_costo', 'precio_venta_base', 
                 'alicuota_iva', 'es_pesable', 'es_combo', 'unidades_por_caja', 
                 'stock_minimo', 'stock_maximo', 'imagen_url', 'activo'
@@ -990,9 +1002,9 @@ class GestionProductos extends Component
 
         if (trim($this->busqueda) !== '') {
             $query->where(function ($q) {
-                $q->where('nombre', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo_interno', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo_barras', 'like', '%' . $this->busqueda . '%');
+                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_interno', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_barras', '%' . $this->busqueda . '%', caseSensitive: false);
             });
         }
 

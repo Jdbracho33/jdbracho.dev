@@ -4,9 +4,12 @@ namespace App\Livewire\Admin;
 
 use App\Models\BitacoraAuditoria;
 use App\Models\Caja;
+use App\Models\ComprobanteDiario;
 use App\Models\ConfiguracionSistema;
+use App\Models\CuentaContable;
 use App\Models\Deposito;
 use App\Models\Factura;
+use App\Models\InventarioDeposito;
 use App\Models\Usuario;
 use App\Services\ServicioBaseDatos;
 use Carbon\Carbon;
@@ -61,6 +64,10 @@ class ConsolaSuperAdmin extends Component
     // 5. Credenciales Maestras de Usuario0
     public string $emailUsuario0 = '';
     public string $nuevoPasswordUsuario0 = '';
+
+    // 6. Reporte Forense de Integridad del ERP
+    public array $reporteAuditoria = [];
+    public bool $mostrarReporteAuditoria = false;
 
     public function boot(): void
     {
@@ -359,6 +366,92 @@ class ConsolaSuperAdmin extends Component
         ]);
     }
 
+    /**
+     * Ejecuta la auditoría integral de consistencia del ERP y despliega el reporte en pantalla
+     */
+    public function ejecutarAuditoriaIntegridad(): void
+    {
+        $reporte = [];
+        $errores = 0;
+        $advertencias = 0;
+
+        // 0. Base de datos
+        try {
+            DB::connection()->getPdo();
+            $driver = DB::connection()->getDriverName();
+            $reporte[] = ['tipo' => 'success', 'titulo' => 'Base de Datos', 'mensaje' => "Conexión activa con motor {$driver}."];
+        } catch (\Throwable $e) {
+            $reporte[] = ['tipo' => 'error', 'titulo' => 'Base de Datos', 'mensaje' => 'Error de conexión: ' . $e->getMessage()];
+            $errores++;
+        }
+
+        // 1. Usuario Maestro
+        $usuarioMaestro = Usuario::where('email', 'Usuario0@usuario0.com')->first();
+        if ($usuarioMaestro) {
+            $reporte[] = ['tipo' => 'success', 'titulo' => 'Usuario Maestro', 'mensaje' => "Usuario 'Usuario0@usuario0.com' presente y activo."];
+        } else {
+            $reporte[] = ['tipo' => 'error', 'titulo' => 'Usuario Maestro', 'mensaje' => "Usuario 'Usuario0@usuario0.com' no encontrado."];
+            $errores++;
+        }
+
+        // 2. Licencia
+        $licenciaActiva = ConfiguracionSistema::estaActivo();
+        if ($licenciaActiva) {
+            $reporte[] = ['tipo' => 'success', 'titulo' => 'Licenciamiento', 'mensaje' => 'Sistema con licencia vigente y activo.'];
+        } else {
+            $reporte[] = ['tipo' => 'warning', 'titulo' => 'Licenciamiento', 'mensaje' => 'Licencia inactiva o sistema suspendido.'];
+            $advertencias++;
+        }
+
+        // 3. Partida Doble en Comprobantes Contables
+        if (Schema::hasTable('comprobantes_diario')) {
+            $descuadrados = ComprobanteDiario::whereRaw('ABS(total_debe - total_haber) > 0.001')->count();
+            if ($descuadrados === 0) {
+                $totalAsientos = ComprobanteDiario::count();
+                $reporte[] = ['tipo' => 'success', 'titulo' => 'Partida Doble Contable', 'mensaje' => "{$totalAsientos} comprobantes contables auditados: 100% cuadrados (Debe == Haber)."];
+            } else {
+                $reporte[] = ['tipo' => 'error', 'titulo' => 'Partida Doble Contable', 'mensaje' => "Se encontraron {$descuadrados} comprobantes contables descuadrados."];
+                $errores++;
+            }
+        }
+
+        // 4. Plan de Cuentas VEN-NIF
+        if (Schema::hasTable('cuentas_contables')) {
+            $codigosClave = ['1.1.01.01.001', '1.1.02.01.001', '1.1.03.01.001', '2.1.01.01.001', '4.2.01.01.001'];
+            $existentes = CuentaContable::whereIn('codigo', $codigosClave)->count();
+            $reporte[] = ['tipo' => 'success', 'titulo' => 'Plan de Cuentas VEN-NIF', 'mensaje' => "Cuentas estratégicas verificadas ({$existentes}/" . count($codigosClave) . ")."];
+        }
+
+        // 5. Inventario Depósitos
+        if (Schema::hasTable('inventario_depositos')) {
+            $stockNegativo = InventarioDeposito::where('stock_actual', '<', 0)->count();
+            if ($stockNegativo === 0) {
+                $reporte[] = ['tipo' => 'success', 'titulo' => 'Integridad de Stock', 'mensaje' => 'Cero existencias negativas en depósitos.'];
+            } else {
+                $reporte[] = ['tipo' => 'warning', 'titulo' => 'Integridad de Stock', 'mensaje' => "Existen {$stockNegativo} registros con existencia negativa en depósitos."];
+                $advertencias++;
+            }
+        }
+
+        $this->reporteAuditoria = [
+            'fecha' => now()->format('d/m/Y H:i:s'),
+            'errores' => $errores,
+            'advertencias' => $advertencias,
+            'detalles' => $reporte,
+        ];
+        $this->mostrarReporteAuditoria = true;
+
+        $this->dispatch('alerta', [
+            'tipo' => $errores > 0 ? 'error' : ($advertencias > 0 ? 'warning' : 'success'),
+            'mensaje' => "Auditoría de integridad completada: {$errores} errores, {$advertencias} advertencias.",
+        ]);
+    }
+
+    public function cerrarReporteAuditoria(): void
+    {
+        $this->mostrarReporteAuditoria = false;
+    }
+
     public function render()
     {
         $totalUsuarios = Usuario::count();
@@ -377,7 +470,9 @@ class ConsolaSuperAdmin extends Component
             if (Schema::hasTable('facturas')) {
                 $totalFacturas = Factura::count();
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al obtener conteo de tablas en ConsolaSuperAdmin: ' . $e->getMessage());
+        }
 
         $config = ConfiguracionSistema::obtener();
         $diasRestantes = $config->diasRestantes();

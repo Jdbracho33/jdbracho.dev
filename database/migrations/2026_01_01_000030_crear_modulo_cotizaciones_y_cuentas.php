@@ -38,7 +38,7 @@ return new class extends Migration
                 $table->decimal('total_usd', 18, 2)->default(0);
                 $table->text('observaciones')->nullable();
                 $table->text('notas')->nullable();
-                $table->enum('estado', ['PENDIENTE', 'APROBADA', 'CARGADA_EN_POS', 'FACTURADA', 'VENCIDA', 'ANULADA'])->default('PENDIENTE');
+                $table->string('estado', 30)->default('PENDIENTE');
                 $table->foreignId('factura_id')->nullable()->constrained('facturas')->nullOnDelete();
                 $table->timestamps();
             });

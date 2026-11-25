@@ -56,4 +56,32 @@ class Moneda extends Model
             ->latest('fecha')
             ->value('tasa');
     }
+
+    /**
+     * Obtener la moneda base del sistema (generalmente VES / Bolívares)
+     */
+    public static function obtenerMonedaBase(): ?self
+    {
+        return static::where('es_moneda_base', true)->first()
+            ?? static::where('codigo', 'VES')->first()
+            ?? static::first();
+    }
+
+    /**
+     * Obtener la moneda divisa/referencia del sistema (generalmente USD / Dólar)
+     */
+    public static function obtenerMonedaDivisa(): ?self
+    {
+        return static::where('es_referencia', true)->first()
+            ?? static::where('codigo', 'USD')->first()
+            ?? static::where('es_moneda_base', false)->first();
+    }
+
+    /**
+     * Alias de compatibilidad para moneda de referencia
+     */
+    public static function obtenerMonedaReferencia(): ?self
+    {
+        return static::obtenerMonedaDivisa();
+    }
 }

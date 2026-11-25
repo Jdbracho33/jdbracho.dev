@@ -180,6 +180,17 @@
                             <span class="text-[10px] text-emerald-400 font-mono">almacen@</span>
                         </div>
                     </button>
+
+                    <!-- Perfil 5: Mesonero (Salón & Mesas) -->
+                    <button type="button" 
+                            wire:click="seleccionarPerfil('mesonero')"
+                            class="p-3 rounded-xl border text-left transition flex items-center space-x-2.5 col-span-2 {{ $perfilActivo === 'mesonero' ? 'bg-purple-500/15 border-purple-500/60 text-purple-300 shadow-md shadow-purple-500/10' : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200' }}">
+                        <span class="text-base">🍽️</span>
+                        <div>
+                            <strong class="block text-white">Mesonero (Salón & Mesas)</strong>
+                            <span class="text-[10px] text-purple-400 font-mono">mesonero@empresa.com</span>
+                        </div>
+                    </button>
                 </div>
             </div>
             @endif

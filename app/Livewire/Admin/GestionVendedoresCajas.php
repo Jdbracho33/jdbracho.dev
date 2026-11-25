@@ -326,9 +326,9 @@ class GestionVendedoresCajas extends Component
                 if (trim($this->busqueda) !== '') {
                     $b = trim($this->busqueda);
                     $queryVnd->where(function ($q) use ($b) {
-                        $q->where('nombre', 'like', "%{$b}%")
-                          ->orWhere('codigo', 'like', "%{$b}%")
-                          ->orWhere('cedula', 'like', "%{$b}%");
+                        $q->whereLike('nombre', "%{$b}%", caseSensitive: false)
+                          ->orWhereLike('codigo', "%{$b}%", caseSensitive: false)
+                          ->orWhereLike('cedula', "%{$b}%", caseSensitive: false);
                     });
                 }
                 $vendedores = $queryVnd->get();
@@ -343,8 +343,8 @@ class GestionVendedoresCajas extends Component
                 if (trim($this->busqueda) !== '') {
                     $b = trim($this->busqueda);
                     $queryCja->where(function ($q) use ($b) {
-                        $q->where('nombre', 'like', "%{$b}%")
-                          ->orWhere('codigo', 'like', "%{$b}%");
+                        $q->whereLike('nombre', "%{$b}%", caseSensitive: false)
+                          ->orWhereLike('codigo', "%{$b}%", caseSensitive: false);
                     });
                 }
                 $cajas = $queryCja->get();
@@ -355,9 +355,9 @@ class GestionVendedoresCajas extends Component
                 if (trim($this->busqueda) !== '') {
                     $b = trim($this->busqueda);
                     $queryArq->where(function ($q) use ($b) {
-                        $q->whereHas('caja', fn($sub) => $sub->where('nombre', 'like', "%{$b}%"))
-                          ->orWhereHas('usuario', fn($sub) => $sub->where('nombre', 'like', "%{$b}%"))
-                          ->orWhere('id', 'like', "%{$b}%");
+                        $q->whereHas('caja', fn($sub) => $sub->whereLike('nombre', "%{$b}%", caseSensitive: false))
+                          ->orWhereHas('usuario', fn($sub) => $sub->whereLike('nombre', "%{$b}%", caseSensitive: false))
+                          ->orWhereLike('id', "%{$b}%", caseSensitive: false);
                     });
                 }
                 $arqueos = $queryArq->limit(50)->get();

@@ -61,7 +61,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
             <!-- Barra de Pestañas -->
             <div class="flex items-center space-x-2 border-b border-slate-800 pb-3">
@@ -298,6 +298,11 @@
                                                             <option value="{{ $p->id }}">{{ $p->codigo_interno }} - {{ $p->nombre }}</option>
                                                         @endforeach
                                                     </select>
+                                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                        <input type="text" wire:model.live.debounce.300ms="items.{{ $idx }}.numero_lote" placeholder="Lote # (Opcional)" class="bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-amber-300 font-mono w-28">
+                                                        <input type="date" wire:model.live="items.{{ $idx }}.fecha_vencimiento" class="bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-slate-300 font-mono">
+                                                        <input type="text" wire:model.live.debounce.300ms="items.{{ $idx }}.seriales" placeholder="Seriales / IMEI (separados por coma)" class="bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-sky-300 font-mono flex-1 min-w-[120px]">
+                                                    </div>
                                                 </td>
                                                 <td class="py-2 px-3 text-center">
                                                     <input type="number" step="0.01" min="0.01" wire:model.live.debounce.300ms="items.{{ $idx }}.cantidad" class="w-full bg-slate-900 border border-slate-800 text-center rounded-lg py-1.5 px-2 text-xs text-white font-bold">

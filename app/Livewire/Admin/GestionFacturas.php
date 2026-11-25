@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -261,23 +262,29 @@ class GestionFacturas extends Component
         ]);
 
         // Verificar credenciales del supervisor (Super Administrador o Administrador)
-        $supervisor = Usuario::where('activo', true)
-            ->where(function ($q) {
-                $q->whereHas('roles', fn ($r) => $r->whereIn('nombre', ['Super Administrador', 'Administrador']));
-            })
-            ->get()
-            ->first(function ($u) {
-                if (!empty($u->pin_autorizacion) && $u->verificarPinAutorizacion($this->pinSupervisorAnulacion)) {
-                    return true;
-                }
-                return Hash::check($this->pinSupervisorAnulacion, $u->password);
-            });
+        $supervisor = null;
+        if ($usuario->esSuperAdmin() || $usuario->tieneRol('Administrador')) {
+            if ((!empty($usuario->pin_autorizacion) && $usuario->verificarPinAutorizacion($this->pinSupervisorAnulacion))
+                || Hash::check($this->pinSupervisorAnulacion, $usuario->password)) {
+                $supervisor = $usuario;
+            }
+        }
 
         if (!$supervisor) {
-            if ($usuario->esSuperAdmin() || $usuario->tieneRol('Administrador')) {
-                if ((!empty($usuario->pin_autorizacion) && $usuario->verificarPinAutorizacion($this->pinSupervisorAnulacion))
-                    || Hash::check($this->pinSupervisorAnulacion, $usuario->password)) {
-                    $supervisor = $usuario;
+            $supervisores = Usuario::where('activo', true)
+                ->where(function ($q) {
+                    $q->whereHas('roles', fn ($r) => $r->whereIn('nombre', ['Super Administrador', 'Administrador']));
+                })
+                ->get();
+
+            foreach ($supervisores as $u) {
+                if (!empty($u->pin_autorizacion) && $u->verificarPinAutorizacion($this->pinSupervisorAnulacion)) {
+                    $supervisor = $u;
+                    break;
+                }
+                if (Hash::check($this->pinSupervisorAnulacion, $u->password)) {
+                    $supervisor = $u;
+                    break;
                 }
             }
         }
@@ -312,6 +319,72 @@ class GestionFacturas extends Component
             $this->dispatch('alerta', [
                 'tipo' => 'error',
                 'mensaje' => 'Error al anular la factura: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Invoca el modal desacoplado de autorización en caliente por supervisor
+     */
+    public function solicitarAutorizacionAnulacion(?int $facturaId = null): void
+    {
+        $id = $facturaId ?: $this->facturaParaAnularId;
+        if (!$id) {
+            return;
+        }
+
+        $factura = Factura::findOrFail($id);
+        $motivo = trim($this->motivoAnulacion) ?: "Anulación de factura fiscal #{$factura->numero_factura}";
+
+        $this->dispatch(
+            'solicitar-autorizacion-supervisor',
+            accion: 'ANULAR_FACTURA',
+            motivo: $motivo,
+            eventoExito: 'autorizacionAnulacionSupervisorConcedida',
+            parametrosCallback: ['facturaId' => $factura->id, 'motivo' => $motivo],
+            titulo: "Autorización de Supervisor: Anular Factura #{$factura->numero_factura}"
+        );
+    }
+
+    /**
+     * Listener invocado tras aprobación exitosa del modal de supervisor
+     */
+    #[On('autorizacionAnulacionSupervisorConcedida')]
+    public function autorizacionAnulacionSupervisorConcedida(array $datos, ServicioFacturacion $servicioFacturacion): void
+    {
+        $facturaId = $datos['facturaId'] ?? $datos['id'] ?? $this->facturaParaAnularId;
+        $supervisorId = $datos['supervisor_id'] ?? Auth::id();
+        $motivo = $datos['motivo'] ?? $this->motivoAnulacion ?: 'Anulación autorizada por supervisor';
+
+        if (!$facturaId) {
+            return;
+        }
+
+        try {
+            $factura = Factura::findOrFail($facturaId);
+            $numeroAnulada = $factura->numero_factura;
+
+            $notaCredito = $servicioFacturacion->anularFactura(
+                $factura->id,
+                $motivo,
+                $supervisorId
+            );
+
+            $this->cerrarModalAnulacion();
+
+            if ($this->mostrarModalVisualizar) {
+                $this->mostrarModalVisualizar = false;
+                $this->facturaSeleccionadaId = null;
+            }
+
+            $this->dispatch('alerta', [
+                'tipo' => 'success',
+                'mensaje' => "Factura {$numeroAnulada} anulada exitosamente mediante autorización de supervisor (Nota de Crédito #{$notaCredito->numero_factura}).",
+            ]);
+        } catch (\Throwable $e) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'Error al anular la factura con autorización: ' . $e->getMessage(),
             ]);
         }
     }
@@ -444,8 +517,16 @@ class GestionFacturas extends Component
 
     // --- ACCIONES DE BOLETOS AÉREOS / TRANSPORTE ---
 
+    protected function verificarModuloBoletosActivo(): void
+    {
+        if (!\App\Models\ConfiguracionSistema::moduloHabilitado('boletos')) {
+            abort(403, 'El módulo de boletos aéreos y transporte no está habilitado en su licencia actual.');
+        }
+    }
+
     public function abrirModalCrearBoleto(): void
     {
+        $this->verificarModuloBoletosActivo();
         BoletoAereo::asegurarTablaExiste();
 
         $this->bolPrefijoAerolinea = '044';
@@ -468,6 +549,7 @@ class GestionFacturas extends Component
 
     public function guardarBoleto(): void
     {
+        $this->verificarModuloBoletosActivo();
         $usuario = Auth::user();
         if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.modificar') && !$usuario->tienePermiso('ventas.auditar'))) {
             $this->dispatch('alerta', [
@@ -542,6 +624,7 @@ class GestionFacturas extends Component
 
     public function verBoleto(int $id): void
     {
+        $this->verificarModuloBoletosActivo();
         $this->boletoSeleccionadoId = $id;
         $this->mostrarModalVerBoleto = true;
     }
@@ -616,19 +699,19 @@ class GestionFacturas extends Component
         if (trim($this->busqueda) !== '') {
             $busc = trim($this->busqueda);
             $query->where(function ($q) use ($busc) {
-                $q->where('numero_factura', 'like', "%{$busc}%")
-                  ->orWhere('numero_control_fiscal', 'like', "%{$busc}%")
+                $q->whereLike('numero_factura', "%{$busc}%", caseSensitive: false)
+                  ->orWhereLike('numero_control_fiscal', "%{$busc}%", caseSensitive: false)
                   ->orWhereHas('cliente', function ($c) use ($busc) {
-                      $c->where('nombre_razon_social', 'like', "%{$busc}%")
-                        ->orWhere('numero_documento', 'like', "%{$busc}%");
+                      $c->whereLike('nombre_razon_social', "%{$busc}%", caseSensitive: false)
+                        ->orWhereLike('numero_documento', "%{$busc}%", caseSensitive: false);
                   });
 
                 try {
                     if (Schema::hasColumn('facturas', 'vendedor_nombre')) {
-                        $q->orWhere('vendedor_nombre', 'like', "%{$busc}%");
+                        $q->orWhereLike('vendedor_nombre', "%{$busc}%", caseSensitive: false);
                     }
                     if (Schema::hasColumn('facturas', 'caja_nombre')) {
-                        $q->orWhere('caja_nombre', 'like', "%{$busc}%");
+                        $q->orWhereLike('caja_nombre', "%{$busc}%", caseSensitive: false);
                     }
                 } catch (\Throwable $e) {
                     // Tolerante
@@ -749,10 +832,10 @@ class GestionFacturas extends Component
         if (!empty($this->busqueda)) {
             $b = trim($this->busqueda);
             $queryRetenciones->where(function($q) use ($b) {
-                $q->where('numero_comprobante', 'like', "%{$b}%")
-                  ->orWhere('numero_factura_afectada', 'like', "%{$b}%")
-                  ->orWhere('proveedor_nombre', 'like', "%{$b}%")
-                  ->orWhere('proveedor_rif', 'like', "%{$b}%");
+                $q->whereLike('numero_comprobante', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('numero_factura_afectada', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('proveedor_nombre', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('proveedor_rif', "%{$b}%", caseSensitive: false);
             });
         }
         $comprobantesRetencion = $queryRetenciones->paginate(15, ['*'], 'pag_ret');
@@ -766,10 +849,10 @@ class GestionFacturas extends Component
         if (!empty($this->busqueda)) {
             $b = trim($this->busqueda);
             $queryBoletos->where(function($q) use ($b) {
-                $q->where('numero_boleto', 'like', "%{$b}%")
-                  ->orWhere('pasajero_nombre', 'like', "%{$b}%")
-                  ->orWhere('pasajero_documento', 'like', "%{$b}%")
-                  ->orWhere('numero_vuelo', 'like', "%{$b}%");
+                $q->whereLike('numero_boleto', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('pasajero_nombre', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('pasajero_documento', "%{$b}%", caseSensitive: false)
+                  ->orWhereLike('numero_vuelo', "%{$b}%", caseSensitive: false);
             });
         }
         $boletosAereos = $queryBoletos->paginate(15, ['*'], 'pag_bol');

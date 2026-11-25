@@ -33,7 +33,7 @@ return new class extends Migration
             $table->decimal('total_neto_moneda_base', 18, 2)->default(0);
             $table->decimal('total_neto_moneda_referencia', 18, 2)->default(0);
             
-            $table->enum('estado', ['PAGADA', 'PENDIENTE', 'ANULADA'])->default('PAGADA');
+            $table->string('estado', 30)->default('PAGADA');
             $table->foreignId('comprobante_diario_id')->nullable()->constrained('comprobantes_diario')->nullOnDelete();
             $table->foreignId('usuario_id')->constrained('usuarios');
             $table->timestamps();
@@ -64,7 +64,7 @@ return new class extends Migration
             $table->decimal('monto_restante', 18, 2);
             $table->date('fecha_emision');
             $table->date('fecha_vencimiento')->index();
-            $table->enum('estado', ['PENDIENTE', 'PARCIAL', 'PAGADA', 'VENCIDA'])->default('PENDIENTE');
+            $table->string('estado', 30)->default('PENDIENTE');
             $table->timestamps();
         });
 

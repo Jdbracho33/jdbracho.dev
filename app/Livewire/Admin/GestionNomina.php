@@ -271,9 +271,9 @@ class GestionNomina extends Component
         $queryEmpleados = Empleado::with(['cargo.departamento']);
         if (trim($this->busqueda) !== '') {
             $queryEmpleados->where(function ($q) {
-                $q->where('nombres', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('apellidos', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('numero_documento', 'like', '%' . $this->busqueda . '%');
+                $q->whereLike('nombres', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('apellidos', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('numero_documento', '%' . $this->busqueda . '%', caseSensitive: false);
             });
         }
 

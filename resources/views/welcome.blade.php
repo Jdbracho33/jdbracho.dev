@@ -43,11 +43,19 @@
 
             <div class="flex items-center space-x-3">
                 @auth
-                    <a href="{{ route('admin.carpetas') }}" 
-                       class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center space-x-2">
-                        <span>📂</span>
-                        <span>Panel Administrativo</span>
-                    </a>
+                    @if(auth()->user()->esSuperAdmin())
+                        <a href="{{ route('admin.carpetas') }}" 
+                           class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center space-x-2">
+                            <span>📂</span>
+                            <span>Panel Administrativo</span>
+                        </a>
+                    @else
+                        <a href="{{ route('admin.dashboard') }}" 
+                           class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center space-x-2">
+                            <span>📊</span>
+                            <span>Tablero / Dashboard</span>
+                        </a>
+                    @endif
                     <a href="{{ route('pos') }}" 
                        class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-600/30 transition flex items-center space-x-2">
                         <span>🛒</span>

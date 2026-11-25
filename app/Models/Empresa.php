@@ -41,30 +41,64 @@ class Empresa extends Model
         ];
     }
 
+    private static ?self $instanciaCache = null;
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            self::limpiarCache();
+        });
+        static::deleted(function () {
+            self::limpiarCache();
+        });
+    }
+
+    public static function limpiarCache(): void
+    {
+        self::$instanciaCache = null;
+    }
+
     /**
-     * Obtener la instancia única de configuración de la empresa.
+     * Obtener la instancia única de configuración de la empresa (con memoización en memoria de petición).
      */
     public static function obtenerDatos(): self
     {
-        return static::firstOrCreate([], [
-            'nombre_razon_social' => 'DISTRIBUIDORA Y COMERCIALIZADORA MULTIMONEDA C.A.',
-            'nombre_comercial' => 'MULTIMONEDA STORE',
-            'identificacion_fiscal' => 'J-40123456-7',
-            'condicion_seniat' => 'Contribuyente Ordinario',
-            'aplica_igtf_divisas' => false,
-            'porcentaje_igtf' => 3.00,
-            'numero_providencia_seniat' => 'SNAT/2011/00071',
-            'datos_imprenta_autorizada' => 'Imprenta Autorizada Grafisegur C.A. - RIF J-31234567-8 - Providencia SENIAT/00452',
-            'rango_control_asignado' => 'Desde 00-00000001 hasta 00-00100000',
-            'propietario_representante' => 'Administrador General',
-            'direccion' => 'Av. Principal con Calle Comercio, Edif. Torre Central, Nivel PB, Local 1-A',
-            'ciudad' => 'Caracas, Venezuela',
-            'telefono_principal' => '(0212) 555-1234',
-            'telefono_secundario' => '(0414) 123-4567',
-            'email' => 'contacto@multimoneda.com',
-            'slogan' => 'Calidad, Variedad y Mejor Precio Garantizado',
-            'pie_factura' => 'Documento emitido conforme a las Providencias Administrativas del SENIAT. Conserve esta factura para cualquier reclamo o garantía.',
-        ]);
+        if (self::$instanciaCache !== null) {
+            return self::$instanciaCache;
+        }
+
+        try {
+            return self::$instanciaCache = static::firstOrCreate([], [
+                'nombre_razon_social' => 'DISTRIBUIDORA Y COMERCIALIZADORA MULTIMONEDA C.A.',
+                'nombre_comercial' => 'MULTIMONEDA STORE',
+                'identificacion_fiscal' => 'J-40123456-7',
+                'condicion_seniat' => 'Contribuyente Ordinario',
+                'aplica_igtf_divisas' => false,
+                'porcentaje_igtf' => 3.00,
+                'numero_providencia_seniat' => 'SNAT/2011/00071',
+                'datos_imprenta_autorizada' => 'Imprenta Autorizada Grafisegur C.A. - RIF J-31234567-8 - Providencia SENIAT/00452',
+                'rango_control_asignado' => 'Desde 00-00000001 hasta 00-00100000',
+                'propietario_representante' => 'Administrador General',
+                'direccion' => 'Av. Principal con Calle Comercio, Edif. Torre Central, Nivel PB, Local 1-A',
+                'ciudad' => 'Caracas, Venezuela',
+                'telefono_principal' => '(0212) 555-1234',
+                'telefono_secundario' => '(0414) 123-4567',
+                'email' => 'contacto@multimoneda.com',
+                'slogan' => 'Calidad, Variedad y Mejor Precio Garantizado',
+                'pie_factura' => 'Documento emitido conforme a las Providencias Administrativas del SENIAT. Conserve esta factura para cualquier reclamo o garantía.',
+            ]);
+        } catch (\Throwable) {
+            return new static([
+                'nombre_razon_social' => 'DISTRIBUIDORA Y COMERCIALIZADORA MULTIMONEDA C.A.',
+                'nombre_comercial' => 'MULTIMONEDA STORE',
+                'identificacion_fiscal' => 'J-40123456-7',
+                'condicion_seniat' => 'Contribuyente Ordinario',
+                'aplica_igtf_divisas' => false,
+                'porcentaje_igtf' => 3.00,
+                'direccion' => 'Av. Principal con Calle Comercio',
+                'ciudad' => 'Caracas, Venezuela',
+            ]);
+        }
     }
 
     /**

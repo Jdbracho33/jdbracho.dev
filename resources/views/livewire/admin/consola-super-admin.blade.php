@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500 selection:text-black"
+<div class="h-screen flex bg-slate-950 font-sans text-slate-100 overflow-hidden selection:bg-emerald-500 selection:text-black"
      x-data="{
         notificacion: null,
         tipoNotificacion: 'info',
@@ -34,8 +34,14 @@
         <span x-text="notificacion"></span>
     </div>
 
-    <!-- Barra Superior de la Consola Maestra -->
-    <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30 shadow-2xl">
+    <!-- Barra Lateral de Navegación ERP -->
+    <x-barra-lateral moduloActivo="carpetas" />
+
+    <!-- Área de Trabajo Principal -->
+    <div class="flex-1 flex flex-col overflow-y-auto">
+
+        <!-- Barra Superior de la Consola Maestra -->
+        <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 pl-14 sm:pl-16 lg:pl-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30 shadow-2xl">
         <div class="flex items-center space-x-3">
             <span class="p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 font-mono text-xl font-black">
                 MASTER
@@ -51,6 +57,15 @@
 
         <div class="flex items-center space-x-3">
             <x-boton-glosario modulo="superadmin" />
+
+            <button type="button" 
+                    wire:click="ejecutarAuditoriaIntegridad"
+                    wire:loading.attr="disabled"
+                    class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl border border-indigo-500 transition flex items-center space-x-1.5 shadow-sm cursor-pointer">
+                <span wire:loading.remove wire:target="ejecutarAuditoriaIntegridad">🔍</span>
+                <span wire:loading wire:target="ejecutarAuditoriaIntegridad">⏳</span>
+                <span>Auditar Integridad ERP</span>
+            </button>
 
             <button type="button" 
                     wire:click="limpiarCacheSistema"
@@ -77,7 +92,7 @@
     </header>
 
     <!-- Contenido Principal -->
-    <main class="max-w-7xl mx-auto p-6 space-y-6">
+    <main class="p-6 space-y-6">
         
         <!-- ======================================================== -->
         <!-- 1. INTERRUPTOR MAESTRO (KILL-SWITCH): SUSPENSIÓN INMEDIATA -->
@@ -640,4 +655,72 @@
 
     </main>
 
+    <!-- MODAL DE REPORTE DE AUDITORÍA DE INTEGRIDAD ERP -->
+    @if($mostrarReporteAuditoria)
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+             x-data
+             @keydown.window.escape="$wire.cerrarReporteAuditoria()">
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden text-white animate-in fade-in zoom-in-95 duration-150">
+                <!-- Header -->
+                <div class="px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border-b border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <span class="p-2.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-2xl text-xl">🛡️</span>
+                        <div>
+                            <h3 class="text-sm font-black uppercase tracking-wide text-white">
+                                Diagnóstico de Integridad y Blindaje ERP
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Ejecutado: {{ $reporteAuditoria['fecha'] ?? now()->format('d/m/Y H:i:s') }}</p>
+                        </div>
+                    </div>
+                    <button type="button" wire:click="cerrarReporteAuditoria" class="text-slate-400 hover:text-white text-2xl font-bold p-1 leading-none rounded-lg hover:bg-slate-800 transition cursor-pointer">&times;</button>
+                </div>
+
+                <!-- Resumen de Contadores -->
+                <div class="px-6 py-4 bg-slate-950/70 border-b border-slate-800 grid grid-cols-2 gap-4 text-center">
+                    <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800">
+                        <span class="text-xs text-slate-400 font-bold block mb-1">Errores Críticos</span>
+                        <span class="text-2xl font-mono font-black {{ ($reporteAuditoria['errores'] ?? 0) > 0 ? 'text-rose-400' : 'text-emerald-400' }}">
+                            {{ $reporteAuditoria['errores'] ?? 0 }}
+                        </span>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800">
+                        <span class="text-xs text-slate-400 font-bold block mb-1">Advertencias</span>
+                        <span class="text-2xl font-mono font-black {{ ($reporteAuditoria['advertencias'] ?? 0) > 0 ? 'text-amber-400' : 'text-slate-400' }}">
+                            {{ $reporteAuditoria['advertencias'] ?? 0 }}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Lista de Hallazgos -->
+                <div class="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
+                    @forelse($reporteAuditoria['detalles'] ?? [] as $item)
+                        <div class="p-3.5 rounded-xl border flex items-start space-x-3 text-xs {{ $item['tipo'] === 'success' ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-200' : ($item['tipo'] === 'error' ? 'bg-rose-950/20 border-rose-500/30 text-rose-200' : 'bg-amber-950/20 border-amber-500/30 text-amber-200') }}">
+                            <span class="text-base flex-shrink-0">
+                                {{ $item['tipo'] === 'success' ? '✓' : ($item['tipo'] === 'error' ? '✕' : '⚠️') }}
+                            </span>
+                            <div class="space-y-0.5 flex-1">
+                                <span class="font-bold uppercase tracking-wider block text-[11px] {{ $item['tipo'] === 'success' ? 'text-emerald-400' : ($item['tipo'] === 'error' ? 'text-rose-400' : 'text-amber-400') }}">
+                                    {{ $item['titulo'] }}
+                                </span>
+                                <p class="text-slate-300 leading-relaxed">{{ $item['mensaje'] }}</p>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="py-8 text-center text-slate-500 text-xs">
+                            No hay resultados de auditoría disponibles.
+                        </div>
+                    @endforelse
+                </div>
+
+                <!-- Footer -->
+                <div class="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex justify-end">
+                    <button type="button" wire:click="cerrarReporteAuditoria" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs transition cursor-pointer">
+                        Cerrar Diagnóstico
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    </div>
 </div>

@@ -133,6 +133,23 @@ class ServicioBaseDatos
                             'filas' => (int) $fila->total_filas,
                         ];
                     }
+                } elseif ($driver === 'pgsql') {
+                    $filas = DB::select("
+                        SELECT relname AS tabla,
+                               ROUND((pg_total_relation_size(relid)::numeric / 1024 / 1024), 2) AS tamano_mb,
+                               n_live_tup AS total_filas
+                        FROM pg_stat_user_tables
+                        ORDER BY pg_total_relation_size(relid) DESC
+                        LIMIT ?
+                    ", [$limite]);
+
+                    foreach ($filas as $fila) {
+                        $topTablas[] = [
+                            'tabla' => $fila->tabla,
+                            'tamano_mb' => (float) $fila->tamano_mb,
+                            'filas' => (int) $fila->total_filas,
+                        ];
+                    }
                 } elseif ($driver === 'sqlite') {
                     $tablas = [
                         'bitacoras_auditoria', 'facturas', 'detalles_factura',

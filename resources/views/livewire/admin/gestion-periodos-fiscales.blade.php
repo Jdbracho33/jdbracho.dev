@@ -1,21 +1,56 @@
-<div class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-    <!-- Barra Superior -->
-    <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center space-x-3">
-            <x-barra-lateral moduloActivo="periodos_fiscales" />
-            <div class="p-2.5 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 rounded-2xl text-xl">
-                🔒
-            </div>
-            <div>
-                <div class="flex items-center space-x-2">
-                    <h1 class="text-lg font-black text-white">Control y Cierre de Períodos Fiscales</h1>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
-                        VEN-NIF • SENIAT
-                    </span>
+<div class="h-screen flex bg-slate-950 font-sans text-slate-100 overflow-hidden"
+     x-data="{
+        notificacion: null,
+        tipoNotificacion: 'info',
+        mostrarAlerta(mensaje, tipo = 'info') {
+            this.notificacion = mensaje;
+            this.tipoNotificacion = tipo;
+            setTimeout(() => { this.notificacion = null }, 3500);
+        }
+     }"
+     @alerta.window="mostrarAlerta($event.detail.mensaje, $event.detail.tipo)">
+
+    <!-- Notificación Toast Flotante -->
+    <div x-show="notificacion" 
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 transform translate-y-2"
+         x-transition:enter-end="opacity-100 transform translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed top-5 right-5 z-50 max-w-md px-5 py-3 rounded-xl shadow-2xl text-white font-medium flex items-center space-x-3 border"
+         :class="{
+            'bg-emerald-600 border-emerald-500': tipoNotificacion === 'success',
+            'bg-rose-600 border-rose-500': tipoNotificacion === 'error',
+            'bg-amber-500 border-amber-400': tipoNotificacion === 'warning',
+            'bg-blue-600 border-blue-500': tipoNotificacion === 'info'
+         }"
+         style="display: none;">
+        <span class="text-lg">⚡</span>
+        <span x-text="notificacion"></span>
+    </div>
+
+    <!-- Barra Lateral de Navegación ERP -->
+    <x-barra-lateral moduloActivo="periodos_fiscales" />
+
+    <!-- Área de Trabajo Principal -->
+    <div class="flex-1 flex flex-col overflow-y-auto">
+        <!-- Barra Superior -->
+        <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 pl-14 sm:pl-16 lg:pl-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20 shadow-md">
+            <div class="flex items-center space-x-3">
+                <div class="p-2.5 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 rounded-2xl text-xl">
+                    🔒
                 </div>
-                <p class="text-xs text-slate-400">Bloqueo duro mensual contra inserción, modificación o anulación de documentos fiscales</p>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="text-lg font-black text-white">Control y Cierre de Períodos Fiscales</h1>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
+                            VEN-NIF • SENIAT
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400">Bloqueo duro mensual contra inserción, modificación o anulación de documentos fiscales</p>
+                </div>
             </div>
-        </div>
 
         <!-- Selector de Año y Glosario -->
         <div class="flex items-center space-x-3">
@@ -35,7 +70,7 @@
     </header>
 
     <!-- Contenido Principal -->
-    <main class="flex-1 p-6 max-w-7xl mx-auto w-full space-y-6">
+    <main class="flex-1 p-6 space-y-6">
         
         <!-- Banner Informativo Pedagógico -->
         <div class="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-indigo-900/40 rounded-3xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -242,4 +277,5 @@
             </div>
         </div>
     @endif
+    </div>
 </div>

@@ -59,4 +59,31 @@ class Cliente extends Model
     {
         return $this->hasMany(CuentaPorCobrar::class, 'cliente_id');
     }
+
+    /**
+     * Obtener o crear el cliente por defecto para ventas de contado / consumidor final
+     */
+    public static function obtenerClienteContado(): self
+    {
+        return static::firstOrCreate(
+            ['numero_documento' => 'V-99999999'],
+            [
+                'tipo_documento' => 'V',
+                'nombre_razon_social' => 'CLIENTE CONTADO / CONSUMIDOR FINAL',
+                'direccion' => 'Ciudad',
+                'telefono' => '0000-0000000',
+                'email' => 'contado@erp.local',
+                'dias_credito' => 0,
+                'limite_credito' => 0,
+                'saldo_pendiente' => 0,
+                'cuenta_contable_codigo' => '1.1.02.01.001',
+                'activo' => true,
+            ]
+        );
+    }
+
+    public function getIdentificacionFiscalAttribute(): string
+    {
+        return $this->numero_documento ?? '';
+    }
 }

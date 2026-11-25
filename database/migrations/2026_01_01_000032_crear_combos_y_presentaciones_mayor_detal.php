@@ -107,19 +107,21 @@ return new class extends Migration
      */
     public function down(): void
     {
+        $isSqlite = DB::getDriverName() === 'sqlite';
+
         if (Schema::hasTable('detalles_cotizacion')) {
-            Schema::table('detalles_cotizacion', function (Blueprint $table) {
+            Schema::table('detalles_cotizacion', function (Blueprint $table) use ($isSqlite) {
                 if (Schema::hasColumn('detalles_cotizacion', 'producto_presentacion_id')) {
-                    $table->dropForeign(['producto_presentacion_id']);
+                    if (!$isSqlite) $table->dropForeign(['producto_presentacion_id']);
                     $table->dropColumn(['producto_presentacion_id', 'es_venta_mayor', 'es_combo']);
                 }
             });
         }
 
         if (Schema::hasTable('detalles_factura')) {
-            Schema::table('detalles_factura', function (Blueprint $table) {
+            Schema::table('detalles_factura', function (Blueprint $table) use ($isSqlite) {
                 if (Schema::hasColumn('detalles_factura', 'producto_presentacion_id')) {
-                    $table->dropForeign(['producto_presentacion_id']);
+                    if (!$isSqlite) $table->dropForeign(['producto_presentacion_id']);
                     $table->dropColumn(['producto_presentacion_id', 'es_venta_mayor', 'es_combo']);
                 }
             });

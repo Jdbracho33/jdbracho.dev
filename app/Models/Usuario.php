@@ -68,7 +68,9 @@ class Usuario extends Authenticatable
                         ->nullOnDelete();
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Usuario: Error asegurando columna deposito_id: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -82,7 +84,9 @@ class Usuario extends Authenticatable
                     $table->timestamp('desactivado_en')->nullable()->after('activo');
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Usuario: Error asegurando columna desactivado_en: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -385,7 +389,9 @@ class Usuario extends Authenticatable
                     return $sesionId;
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al obtener sucursal de sesion: ' . $e->getMessage());
+        }
 
         // 2. Revisar si el usuario tiene una sucursal guardada en su perfil
         if (!empty($this->deposito_id)) {
@@ -393,7 +399,9 @@ class Usuario extends Authenticatable
                 if (Deposito::where('id', $this->deposito_id)->where('activo', true)->exists()) {
                     return (int) $this->deposito_id;
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::debug('Error al verificar sucursal de perfil: ' . $e->getMessage());
+            }
         }
 
         // 3. Revisar sucursal asignada a su caja de trabajo
@@ -408,7 +416,9 @@ class Usuario extends Authenticatable
                     return (int) $cajaDepositoId;
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al verificar sucursal de caja: ' . $e->getMessage());
+        }
 
         // 4. Fallback a la sucursal principal o primer depósito activo
         try {
@@ -420,7 +430,9 @@ class Usuario extends Authenticatable
             if ($primerId) {
                 return (int) $primerId;
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al resolver deposito principal fallback: ' . $e->getMessage());
+        }
 
         return 1;
     }
@@ -434,11 +446,15 @@ class Usuario extends Authenticatable
             if (session()) {
                 session(['sucursal_activa_id' => $depositoId]);
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al guardar sucursal_activa_id en sesion: ' . $e->getMessage());
+        }
 
         try {
             $this->deposito_id = $depositoId;
             $this->save();
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al persistir deposito_id en usuario: ' . $e->getMessage());
+        }
     }
 }

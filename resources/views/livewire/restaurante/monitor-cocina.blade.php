@@ -33,7 +33,7 @@
     <div class="flex-1 flex flex-col overflow-hidden">
         
         <!-- HEADER KDS -->
-        <header class="bg-slate-900 border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 flex-shrink-0 z-20 shadow-md">
+        <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 pl-14 sm:pl-16 lg:pl-6 py-3.5 flex flex-wrap items-center justify-between gap-4 flex-shrink-0 z-20 shadow-md">
             <div class="flex items-center space-x-4">
                 <a href="{{ route('pos.restaurante') }}" 
                    class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 transition cursor-pointer">

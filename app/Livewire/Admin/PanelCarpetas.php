@@ -13,6 +13,7 @@ use App\Models\TasaCambio;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -20,6 +21,7 @@ class PanelCarpetas extends Component
 {
     // Rol y Usuario seleccionado para gestionar permisos
     public int $rolSeleccionadoId = 2; // Por defecto: Cajero
+    #[Locked]
     public ?int $usuarioSeleccionadoId = null;
 
     // Carpeta abierta en el explorador

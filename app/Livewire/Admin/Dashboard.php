@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('components.layouts.app')]
@@ -29,15 +30,15 @@ class Dashboard extends Component
     public string $periodo = 'hoy';
 
     // Modal de previsualización rápida de factura
+    #[Locked]
     public ?int $facturaDetalleId = null;
     public bool $mostrarModalFactura = false;
 
     public function mount(): void
     {
-        // Verificar autenticación y permisos de visualización
-        $usuario = Auth::user();
-        if (!$usuario || (!$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('ventas.revisar'))) {
-            $this->redirectRoute('pos', navigate: true);
+        // Verificar autenticación: todos los usuarios autenticados tienen acceso al Tablero Principal
+        if (!Auth::check()) {
+            $this->redirectRoute('login', navigate: true);
         }
     }
 
@@ -206,11 +207,14 @@ class Dashboard extends Component
         $inicio7Dias = Carbon::today()->subDays(6)->startOfDay();
         $fin7Dias = Carbon::today()->endOfDay();
 
+        $driver = DB::getDriverName();
+        $fechaSql = ($driver === 'pgsql') ? 'CAST(created_at AS DATE)' : 'DATE(created_at)';
+
         $ventas7Dias = DB::table('facturas')
             ->where('estado', '!=', 'ANULADA')
             ->whereBetween('created_at', [$inicio7Dias, $fin7Dias])
-            ->selectRaw('DATE(created_at) as fecha, SUM(total_neto_moneda_base) as total_bs, SUM(total_neto_moneda_referencia) as total_usd, COUNT(*) as cantidad')
-            ->groupBy(DB::raw('DATE(created_at)'))
+            ->selectRaw("{$fechaSql} as fecha, SUM(total_neto_moneda_base) as total_bs, SUM(total_neto_moneda_referencia) as total_usd, COUNT(*) as cantidad")
+            ->groupBy(DB::raw($fechaSql))
             ->get()
             ->keyBy('fecha');
 

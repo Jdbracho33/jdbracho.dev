@@ -243,50 +243,53 @@ class GestionPrecios extends Component
         $this->validate();
 
         $producto = Producto::findOrFail($this->productoIdEdicion);
-        $precioAnterior = $producto->precio_venta_base;
-        $costoAnterior = $producto->costo_promedio;
 
-        $producto->update([
-            'costo_promedio' => $this->costo_promedio,
-            'ultimo_costo' => $this->costo_promedio,
-            'precio_venta_base' => $this->precio_venta_base,
-            'alicuota_iva' => $this->alicuota_iva,
-        ]);
+        DB::transaction(function () use ($producto, $usuario) {
+            $precioAnterior = $producto->precio_venta_base;
+            $costoAnterior = $producto->costo_promedio;
 
-        // Actualizar precios de presentaciones mayoristas si existen
-        foreach ($this->presentaciones as $pRow) {
-            if (!empty($pRow['id'])) {
-                $pModel = \App\Models\ProductoPresentacion::where('producto_id', $producto->id)->find($pRow['id']);
-                if ($pModel) {
-                    $pModel->update([
-                        'precio_paquete_usd' => max(0, (float) $pRow['precio_paquete_usd']),
-                        'precio_unitario_usd' => max(0, (float) $pRow['precio_unitario_usd']),
-                        'precio_venta_sugerido' => max(0, (float) $pRow['precio_paquete_usd']),
-                    ]);
+            $producto->update([
+                'costo_promedio' => $this->costo_promedio,
+                'ultimo_costo' => $this->costo_promedio,
+                'precio_venta_base' => $this->precio_venta_base,
+                'alicuota_iva' => $this->alicuota_iva,
+            ]);
+
+            // Actualizar precios de presentaciones mayoristas si existen
+            foreach ($this->presentaciones as $pRow) {
+                if (!empty($pRow['id'])) {
+                    $pModel = \App\Models\ProductoPresentacion::where('producto_id', $producto->id)->find($pRow['id']);
+                    if ($pModel) {
+                        $pModel->update([
+                            'precio_paquete_usd' => max(0, (float) $pRow['precio_paquete_usd']),
+                            'precio_unitario_usd' => max(0, (float) $pRow['precio_unitario_usd']),
+                            'precio_venta_sugerido' => max(0, (float) $pRow['precio_paquete_usd']),
+                        ]);
+                    }
                 }
             }
-        }
 
-        // Registrar auditoría forense
-        BitacoraAuditoria::create([
-            'usuario_id' => $usuario->id,
-            'modulo' => 'PRECIOS',
-            'accion' => 'ACTUALIZAR_PRECIO_PRODUCTO',
-            'tabla' => 'productos',
-            'registro_id' => $producto->id,
-            'direccion_ip' => request()->ip() ?? '127.0.0.1',
-            'agente_usuario' => request()->userAgent() ?? 'Sistema ERP',
-            'datos_anteriores' => [
-                'precio_anterior' => $precioAnterior,
-                'costo_anterior' => $costoAnterior,
-            ],
-            'datos_nuevos' => [
-                'precio_nuevo' => $this->precio_venta_base,
-                'costo_nuevo' => $this->costo_promedio,
-                'margen_calculado' => $this->margen_ganancia,
-                'alicuota_iva' => $this->alicuota_iva,
-            ],
-        ]);
+            // Registrar auditoría forense
+            BitacoraAuditoria::create([
+                'usuario_id' => $usuario->id,
+                'modulo' => 'PRECIOS',
+                'accion' => 'ACTUALIZAR_PRECIO_PRODUCTO',
+                'tabla' => 'productos',
+                'registro_id' => $producto->id,
+                'direccion_ip' => request()->ip() ?? '127.0.0.1',
+                'agente_usuario' => request()->userAgent() ?? 'Sistema ERP',
+                'datos_anteriores' => [
+                    'precio_anterior' => $precioAnterior,
+                    'costo_anterior' => $costoAnterior,
+                ],
+                'datos_nuevos' => [
+                    'precio_nuevo' => $this->precio_venta_base,
+                    'costo_nuevo' => $this->costo_promedio,
+                    'margen_calculado' => $this->margen_ganancia,
+                    'alicuota_iva' => $this->alicuota_iva,
+                ],
+            ]);
+        });
 
         $this->mostrarModalEdicion = false;
 
@@ -413,9 +416,9 @@ class GestionPrecios extends Component
         if (!empty($this->busqueda)) {
             $termino = '%' . $this->busqueda . '%';
             $query->where(function ($q) use ($termino) {
-                $q->where('nombre', 'like', $termino)
-                  ->orWhere('codigo_interno', 'like', $termino)
-                  ->orWhere('codigo_barras', 'like', $termino);
+                $q->whereLike('nombre', $termino, caseSensitive: false)
+                  ->orWhereLike('codigo_interno', $termino, caseSensitive: false)
+                  ->orWhereLike('codigo_barras', $termino, caseSensitive: false);
             });
         }
 
@@ -442,7 +445,7 @@ class GestionPrecios extends Component
         $totalProductos = Producto::count();
         $productosCriticos = Producto::whereRaw('precio_venta_base <= (costo_promedio * 1.15)')->count();
         $promedioMargen = Producto::where('costo_promedio', '>', 0)
-            ->selectRaw('AVG(((precio_venta_base - costo_promedio) / costo_promedio) * 100) as margen_promedio')
+            ->selectRaw('AVG(((precio_venta_base - costo_promedio) / NULLIF(costo_promedio, 0)) * 100) as margen_promedio')
             ->value('margen_promedio') ?? 0;
 
         return view('livewire.admin.gestion-precios', [

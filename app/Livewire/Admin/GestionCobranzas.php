@@ -205,11 +205,11 @@ class GestionCobranzas extends Component
             $term = '%' . trim($this->busqueda) . '%';
             $queryCxC->where(function ($q) use ($term) {
                 $q->whereHas('cliente', function ($qc) use ($term) {
-                    $qc->where('nombre_razon_social', 'like', $term)
-                       ->orWhere('numero_documento', 'like', $term);
+                    $qc->whereLike('nombre_razon_social', $term, caseSensitive: false)
+                       ->orWhereLike('numero_documento', $term, caseSensitive: false);
                 })->orWhereHas('factura', function ($qf) use ($term) {
-                    $qf->where('numero_factura', 'like', $term)
-                       ->orWhere('numero_control_fiscal', 'like', $term);
+                    $qf->whereLike('numero_factura', $term, caseSensitive: false)
+                       ->orWhereLike('numero_control_fiscal', $term, caseSensitive: false);
                 });
             });
         }

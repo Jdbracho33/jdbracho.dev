@@ -45,6 +45,14 @@
             </div>
             
             <div class="flex flex-wrap items-center gap-2">
+                <!-- Directorio y Enlace a la Lista de APIs Monetarias en Venezuela -->
+                <button type="button" 
+                        wire:click="abrirDirectorioApis" 
+                        class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black rounded-xl shadow-lg shadow-amber-500/20 transition flex items-center space-x-1.5 cursor-pointer">
+                    <span>🇻🇪</span>
+                    <span>Lista de APIs en Venezuela</span>
+                </button>
+
                 <!-- ¿Qué significa cada término? (Glosario Monedas & Tasas) -->
                 <x-boton-glosario modulo="monedas" />
 
@@ -55,6 +63,15 @@
                     <span>Nueva Moneda / Divisa</span>
                 </button>
 
+                @if(\App\Models\ConfiguracionSistema::moduloHabilitado('bancos'))
+                <button type="button" 
+                        wire:click="abrirModalCrearCuentaBancaria" 
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 transition flex items-center space-x-1.5">
+                    <span>🏦</span>
+                    <span>+ Cuenta Bancaria</span>
+                </button>
+                @endif
+
                 <button type="button" 
                         wire:click="abrirModalCrearMetodo" 
                         class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center space-x-1.5">
@@ -64,36 +81,79 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
-            <!-- PANEL SUPERIOR: REGULADOR DE TASA CAMBIARIA (MANUAL O AUTOMÁTICA VÍA API) -->
+            <!-- PANEL SUPERIOR: REGULADOR DE TASA CAMBIARIA (MANUAL O UTILIZANDO LINK DE API DEL MONTO) -->
             <div class="bg-gradient-to-br from-slate-900 to-indigo-950/60 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-5">
+                
+                <!-- BARRA DE SELECCIÓN DE MONEDA (DÓLAR, PESO, EURO, ENTRE OTROS MONTOS) -->
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-sm font-bold text-white flex items-center space-x-1.5">
+                            <span>🪙</span>
+                            <span>Seleccionar Divisa a Gestionar:</span>
+                        </span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @foreach($monedas->where('es_moneda_base', false) as $monedaItem)
+                                @php
+                                    $esActiva = ($codigoMonedaSeleccionada === $monedaItem->codigo);
+                                    $bandera = match($monedaItem->codigo) {
+                                        'USD' => '🇺🇸',
+                                        'EUR' => '🇪🇺',
+                                        'COP' => '🇨🇴',
+                                        'BRL' => '🇧🇷',
+                                        default => '💵',
+                                    };
+                                    $tasaItem = \App\Models\TasaCambio::obtenerTasaOficial($monedaItem->codigo, 'VES');
+                                @endphp
+                                <button type="button" 
+                                        wire:click="seleccionarMonedaGestion('{{ $monedaItem->codigo }}')"
+                                        class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 border {{ $esActiva ? 'bg-indigo-600 text-white border-indigo-400 shadow-md shadow-indigo-600/30' : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white' }}">
+                                    <span>{{ $bandera }}</span>
+                                    <span>{{ $monedaItem->codigo }}</span>
+                                    <span class="text-[10px] opacity-75 font-mono">({{ number_format($tasaItem, 4) }} Bs.)</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <!-- Enlace Rápido al Directorio de APIs Monetarias en Venezuela -->
+                    <button type="button" 
+                            wire:click="abrirDirectorioApis" 
+                            class="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center space-x-1 underline underline-offset-4 cursor-pointer transition">
+                        <span>🔗</span>
+                        <span>Ver lista de APIs monetarias en Venezuela</span>
+                    </button>
+                </div>
+
                 <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
                     <div>
                         <div class="flex items-center space-x-2">
                             <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider block">
-                                Regulador de Cotización Cambiaria
+                                Cotización y Tasa Cambiaria Oficial
                             </span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border {{ $modoTasa === 'api' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border-amber-500/30' }}">
-                                {{ $modoTasa === 'api' ? '● Modo API Automático' : '● Modo Manual' }}
+                                {{ $modoTasa === 'api' ? '● Modo Link de la API del Monto' : '● Modo Ingreso Manual' }}
                             </span>
                         </div>
-                        <h2 class="text-base font-bold text-white">Gestión de Tasa Oficial (USD a VES)</h2>
+                        <h2 class="text-base font-bold text-white flex items-center space-x-2 mt-0.5">
+                            <span>Gestión de Tasa de Cambio: 1 {{ $codigoMonedaSeleccionada }} en Bolívares (VES)</span>
+                        </h2>
                     </div>
 
-                    <!-- Selector de Modo: Manual vs Automático API -->
+                    <!-- Selector de Modo: Manual vs Utilizar Link de la API -->
                     <div class="flex items-center bg-slate-950 p-1 rounded-2xl border border-slate-800 shadow-inner">
                         <button type="button" 
                                 wire:click="cambiarModoTasa('manual')"
                                 class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 {{ $modoTasa === 'manual' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white' }}">
                             <span>✍️</span>
-                            <span>Ingreso Manual</span>
+                            <span>Ingresar Monto Manual</span>
                         </button>
                         <button type="button" 
                                 wire:click="cambiarModoTasa('api')"
                                 class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-2 {{ $modoTasa === 'api' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white' }}">
                             <span>🌐</span>
-                            <span>Automático vía API</span>
+                            <span>Utilizar Link de la API</span>
                         </button>
                     </div>
 
@@ -103,29 +163,42 @@
                     </div>
                 </div>
 
-                <!-- CONTENIDO SEGÚN EL MODO SELECCIONADO -->
+                <!-- CONTENIDO SEGÚN EL MODO SELECCIONADO (MANUAL O LINK DE API) -->
                 @if($modoTasa === 'manual')
-                    <!-- MODO MANUAL CON AYUDA DE CONSULTA API -->
+                    <!-- 1. MODO INGRESO MANUAL DEL MONTO -->
                     <div class="space-y-3">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs text-slate-400">
-                                Ingrese manualmente el valor de la tasa oficial que desee aplicar a las operaciones, o use el botón asistente para traer la sugerencia del BCV:
+                                Ingrese manualmente el valor de la tasa oficial que desee aplicar a las operaciones de <strong>{{ $codigoMonedaSeleccionada }}</strong>, o consulte el valor sugerido de la API:
                             </span>
-                            <button type="button" 
-                                    wire:click="consultarApiBcv"
-                                    wire:loading.attr="disabled"
-                                    class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 border border-slate-700 text-indigo-300 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow">
-                                <span wire:loading.remove wire:target="consultarApiBcv">📥</span>
-                                <span wire:loading wire:target="consultarApiBcv" class="inline-block animate-spin text-xs">⏳</span>
-                                <span>Traer valor BCV como sugerencia</span>
-                            </button>
+                            
+                            <div class="flex items-center space-x-2">
+                                <button type="button" 
+                                        wire:click="consultarLinkApi"
+                                        wire:loading.attr="disabled"
+                                        class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 border border-slate-700 text-indigo-300 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow">
+                                    <span wire:loading.remove wire:target="consultarLinkApi">📥</span>
+                                    <span wire:loading wire:target="consultarLinkApi" class="inline-block animate-spin text-xs">⏳</span>
+                                    <span>Traer sugerencia vía API</span>
+                                </button>
+                                
+                                <button type="button" 
+                                        wire:click="abrirDirectorioApis" 
+                                        class="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-bold rounded-xl transition flex items-center space-x-1 shadow">
+                                    <span>📋</span>
+                                    <span>APIs en Venezuela</span>
+                                </button>
+                            </div>
                         </div>
 
                         <form wire:submit="actualizarTasa" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-end text-xs">
                             <div>
-                                <label class="block font-semibold text-slate-300 mb-1">Monto de Tasa (Bs. por 1 USD):</label>
+                                <label class="block font-semibold text-slate-300 mb-1">
+                                    Monto de Tasa (Bs. por 1 {{ $codigoMonedaSeleccionada }}): <span class="text-rose-400">*</span>
+                                </label>
                                 <input type="number" step="0.0001" wire:model="nuevaTasa" 
                                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm font-bold text-emerald-400 focus:ring-2 focus:ring-indigo-500">
+                                @error('nuevaTasa') <span class="text-rose-400 text-[10px] block mt-1">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -136,61 +209,150 @@
 
                             <div>
                                 <label class="block font-semibold text-slate-300 mb-1">Fuente / Justificación:</label>
-                                <input type="text" wire:model="fuente" placeholder="Ej: BCV / Mercado Oficial" 
+                                <input type="text" wire:model="fuente" placeholder="Ej: BCV / Mercado Oficial / Frontera" 
                                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white focus:ring-2 focus:ring-indigo-500">
                             </div>
 
                             <button type="submit" 
                                     class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center justify-center space-x-1.5">
                                 <span>💾</span>
-                                <span>APLICAR NUEVA TASA</span>
+                                <span>APLICAR MONTO MANUAL</span>
                             </button>
                         </form>
                     </div>
                 @else
-                    <!-- MODO API AUTOMÁTICO -->
-                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-                        <div class="lg:col-span-7 space-y-3">
-                            <div class="flex items-center space-x-3">
-                                <span class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
-                                <span class="text-xs font-bold text-slate-200">Proveedor API: Banco Central de Venezuela (DolarApi)</span>
-                                <span class="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-700">HTTPS / Oficial</span>
+                    <!-- 2. MODO UTILIZAR LINK DE LA API DEL MONTO -->
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <span class="text-xs font-bold text-slate-200 block">
+                                    Enlace / Endpoint Directo de la API para {{ $codigoMonedaSeleccionada }}:
+                                </span>
+                                <p class="text-[11px] text-slate-400">
+                                    Ingrese o pegue el link de la API que devuelva el monto de cotización en formato JSON, o elija uno de los servicios recomendados de Venezuela.
+                                </p>
                             </div>
 
-                            <p class="text-xs text-slate-400 leading-relaxed">
-                                En este modo, el sistema consulta en tiempo real los servidores oficiales para obtener la cotización diaria del BCV. Puede sincronizarla al instante con un clic o activar la actualización automática al abrir el sistema.
-                            </p>
+                            <button type="button" 
+                                    wire:click="abrirDirectorioApis" 
+                                    class="px-3.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow">
+                                <span>🇻🇪</span>
+                                <span>Directorio de APIs Monetarias en Venezuela</span>
+                            </button>
+                        </div>
 
-                            <div class="flex flex-wrap items-center gap-4 text-xs">
-                                <label class="flex items-center space-x-2 cursor-pointer bg-slate-950/70 border border-slate-800 px-3.5 py-2 rounded-xl hover:border-slate-700 transition">
-                                    <input type="checkbox" wire:click="toggleAutoActualizar" @checked($autoActualizarTasa) class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-indigo-500">
-                                    <span class="text-slate-300 font-medium">Actualizar automáticamente cada día al iniciar</span>
-                                </label>
+                        <!-- Campo de URL de la API con Botón de Probar / Consultar -->
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                            <div class="lg:col-span-8 relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 text-xs font-mono">
+                                    🔗
+                                </span>
+                                <input type="url" 
+                                       wire:model="urlApiTasa" 
+                                       placeholder="Ej: https://ve.dolarapi.com/v1/dolares/oficial"
+                                       class="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs text-white font-mono focus:ring-2 focus:ring-indigo-500 placeholder-slate-600">
+                                @error('urlApiTasa') <span class="text-rose-400 text-[10px] block mt-1">{{ $message }}</span> @enderror
+                            </div>
 
-                                <div class="text-[11px] text-slate-400">
-                                    <span>Última sincronización: </span>
-                                    <strong class="text-emerald-400 font-mono">{{ $ultimaSincronizacion ?? 'No registrada aún' }}</strong>
-                                </div>
+                            <div class="lg:col-span-4 flex items-center space-x-2">
+                                <button type="button" 
+                                        wire:click="consultarLinkApi"
+                                        wire:loading.attr="disabled"
+                                        class="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 border border-slate-700 text-indigo-300 font-bold rounded-xl text-xs transition flex items-center justify-center space-x-1.5 shadow">
+                                    <span wire:loading.remove wire:target="consultarLinkApi">📥</span>
+                                    <span wire:loading wire:target="consultarLinkApi" class="inline-block animate-spin text-xs">⏳</span>
+                                    <span>Consultar Link de API</span>
+                                </button>
+
+                                <button type="button" 
+                                        wire:click="sincronizarMontoDesdeLinkApi"
+                                        wire:loading.attr="disabled"
+                                        class="flex-1 py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-600/30 transition flex items-center justify-center space-x-1.5">
+                                    <span wire:loading.remove wire:target="sincronizarMontoDesdeLinkApi">⚡</span>
+                                    <span wire:loading wire:target="sincronizarMontoDesdeLinkApi" class="inline-block animate-spin text-xs">⏳</span>
+                                    <span>Sincronizar y Aplicar</span>
+                                </button>
                             </div>
                         </div>
 
-                        <div class="lg:col-span-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 justify-end">
-                            <button type="button" 
-                                    wire:click="sincronizarDirectoApi"
-                                    wire:loading.attr="disabled"
-                                    class="flex-1 py-3 px-5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-2xl text-xs shadow-lg shadow-emerald-600/30 transition flex items-center justify-center space-x-2">
-                                <span wire:loading.remove wire:target="sincronizarDirectoApi">🔄</span>
-                                <span wire:loading wire:target="sincronizarDirectoApi" class="inline-block animate-spin text-sm">⏳</span>
-                                <span>SINCRONIZAR BCV AHORA</span>
-                            </button>
+                        <!-- Atajos Rápidos de Endpoints Sugeridos según la moneda seleccionada -->
+                        <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                            <span class="text-[11px] text-slate-400 font-medium">Links rápidos para {{ $codigoMonedaSeleccionada }}:</span>
+                            @if($codigoMonedaSeleccionada === 'USD')
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://ve.dolarapi.com/v1/dolares/oficial')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    DolarApi BCV (Oficial)
+                                </button>
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://pydolarve.org/api/v1/dollar?page=bcv')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    PyDolarVE BCV
+                                </button>
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://ve.dolarapi.com/v1/dolares/paralelo')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    DolarApi Paralelo
+                                </button>
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://criptoya.com/api/dolar')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    CriptoYA Dólar Bancos
+                                </button>
+                            @elseif($codigoMonedaSeleccionada === 'EUR')
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://ve.dolarapi.com/v1/euros/oficial')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    DolarApi Euro Oficial BCV
+                                </button>
+                            @elseif($codigoMonedaSeleccionada === 'COP')
+                                <button type="button" 
+                                        wire:click="$set('urlApiTasa', 'https://ve.dolarapi.com/v1/dolares/oficial')"
+                                        class="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 text-slate-300 text-[11px] rounded-lg border border-slate-800 transition">
+                                    Paridad Frontera (BCV / TRM)
+                                </button>
+                            @endif
+                        </div>
 
-                            <button type="button" 
-                                    wire:click="consultarEuroApi"
-                                    title="Sincronizar cotización oficial del Euro BCV si maneja facturación o cobros en Euros"
-                                    class="py-3 px-3.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold rounded-2xl text-xs transition flex items-center justify-center space-x-1.5 shadow">
-                                <span>💶</span>
-                                <span>Euro BCV</span>
-                            </button>
+                        <!-- Previsualización de Datos Obtenidos de la API -->
+                        @if($tasaSugeridaApi)
+                            <div class="p-3.5 bg-slate-950/80 rounded-2xl border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">
+                                        ✓
+                                    </span>
+                                    <div>
+                                        <div class="flex items-center space-x-2">
+                                            <span class="text-[11px] font-bold text-slate-400">Monto Detectado en la API:</span>
+                                            <strong class="text-sm font-black text-emerald-400 font-mono">{{ number_format($tasaSugeridaApi, 4) }} Bs.</strong>
+                                        </div>
+                                        <span class="text-[10px] text-slate-400 block mt-0.5">
+                                            Fuente: <span class="text-slate-300 font-medium">{{ $fuenteSugeridaApi ?? 'Servicio API' }}</span> &bull; 
+                                            Fecha: <span class="text-amber-400 font-mono">{{ $fechaSugeridaApi ?? now()->format('d/m/Y') }}</span>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <button type="button" 
+                                        wire:click="sincronizarMontoDesdeLinkApi"
+                                        class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow transition flex items-center space-x-1">
+                                    <span>💾</span>
+                                    <span>Confirmar y Aplicar Tasa</span>
+                                </button>
+                            </div>
+                        @endif
+
+                        <!-- Opciones de Auto-Actualización Diaria -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80 text-xs">
+                            <label class="flex items-center space-x-2 cursor-pointer bg-slate-950/70 border border-slate-800 px-3.5 py-2 rounded-xl hover:border-slate-700 transition">
+                                <input type="checkbox" wire:click="toggleAutoActualizar" @checked($autoActualizarTasa) class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-indigo-500">
+                                <span class="text-slate-300 font-medium">Actualizar automáticamente cada día al iniciar la jornada</span>
+                            </label>
+
+                            <div class="text-[11px] text-slate-400">
+                                <span>Última sincronización exitosa: </span>
+                                <strong class="text-emerald-400 font-mono">{{ $ultimaSincronizacion ?? 'No registrada aún' }}</strong>
+                            </div>
                         </div>
                     </div>
                 @endif
@@ -331,6 +493,114 @@
                     </div>
                 </div>
             </div>
+
+            @if(\App\Models\ConfiguracionSistema::moduloHabilitado('bancos'))
+            <!-- CUENTAS BANCARIAS Y TESORERÍA CORPORATIVA -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-xl">🏦</span>
+                        <div>
+                            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                                <span>Cuentas Bancarias Registradas (Tesorería)</span>
+                                <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono font-bold">
+                                    {{ $cuentasBancarias->count() }} cuenta(s)
+                                </span>
+                            </h3>
+                            <p class="text-[11px] text-slate-400">Control de números de cuenta de 20 dígitos en Venezuela, tipo de cuenta, monedas y saldos contables</p>
+                        </div>
+                    </div>
+
+                    <button type="button" 
+                            wire:click="abrirModalCrearCuentaBancaria" 
+                            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg shadow transition flex items-center space-x-1 cursor-pointer">
+                        <span>➕</span>
+                        <span>Registrar Cuenta Bancaria</span>
+                    </button>
+                </div>
+
+                @if($cuentasBancarias->isNotEmpty())
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        @foreach($cuentasBancarias as $cb)
+                            @php
+                                $bancoUpper = strtoupper($cb->banco_nombre);
+                                $iconoBanco = match(true) {
+                                    str_contains($bancoUpper, 'VENEZUELA') || str_contains($bancoUpper, 'BDV') => '🔴',
+                                    str_contains($bancoUpper, 'BNC') => '🟢',
+                                    str_contains($bancoUpper, 'BANESCO') => '🟡',
+                                    str_contains($bancoUpper, 'MERCANTIL') => '🔵',
+                                    str_contains($bancoUpper, 'PROVINCIAL') || str_contains($bancoUpper, 'BBVA') => '🔷',
+                                    str_contains($bancoUpper, 'BANCAMIGA') => '🟠',
+                                    default => '🏦',
+                                };
+                            @endphp
+                            <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col justify-between hover:border-slate-700 transition space-y-3 {{ !$cb->activa ? 'opacity-60' : '' }}">
+                                <div>
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center space-x-2 min-w-0">
+                                            <span class="text-lg">{{ $iconoBanco }}</span>
+                                            <strong class="text-white text-xs font-bold truncate">{{ $cb->banco_nombre }}</strong>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded text-[9px] font-bold font-mono {{ $cb->activa ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800' }}">
+                                            {{ $cb->activa ? 'ACTIVA' : 'INACTIVA' }}
+                                        </span>
+                                    </div>
+
+                                    <div class="mt-2 space-y-1 font-mono text-[11px]">
+                                        <div class="text-slate-300 font-bold tracking-wider select-all">
+                                            {{ $cb->numero_cuenta }}
+                                        </div>
+                                        <div class="flex items-center justify-between text-[10px] text-slate-400">
+                                            <span>Tipo: <strong class="text-indigo-300">{{ $cb->tipo_cuenta }}</strong></span>
+                                            <span>Moneda: <strong class="text-amber-300">{{ $cb->moneda->codigo ?? 'VES' }}</strong></span>
+                                        </div>
+                                        @if($cb->cuenta_contable_codigo)
+                                            <div class="text-[10px] text-slate-500">
+                                                Cta Contable: <strong class="text-slate-300">{{ $cb->cuenta_contable_codigo }}</strong>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                <div class="pt-2 border-t border-slate-900 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-[10px] text-slate-500 block uppercase">Saldo Disponible:</span>
+                                        <span class="text-xs font-black text-emerald-400 font-mono">
+                                            {{ number_format((float) $cb->saldo_actual, 2) }} {{ $cb->moneda->simbolo ?? 'Bs.' }}
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center space-x-1.5">
+                                        <button type="button" 
+                                                wire:click="alternarCuentaBancaria({{ $cb->id }})" 
+                                                title="Cambiar estado" 
+                                                class="px-2 py-1 rounded text-[10px] font-bold border transition cursor-pointer {{ $cb->activa ? 'bg-amber-950/60 text-amber-300 border-amber-800 hover:bg-amber-900' : 'bg-emerald-950/60 text-emerald-300 border-emerald-800 hover:bg-emerald-900' }}">
+                                            {{ $cb->activa ? 'Desactivar' : 'Activar' }}
+                                        </button>
+                                        <button type="button" 
+                                                wire:click="abrirModalEditarCuentaBancaria({{ $cb->id }})" 
+                                                title="Editar cuenta" 
+                                                class="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 text-xs cursor-pointer">
+                                            ✏️
+                                        </button>
+                                        <button type="button" 
+                                                wire:click="eliminarCuentaBancaria({{ $cb->id }})" 
+                                                wire:confirm="¿Seguro que desea eliminar esta cuenta bancaria?" 
+                                                title="Eliminar cuenta" 
+                                                class="p-1 text-slate-400 hover:text-rose-400 rounded hover:bg-slate-800 text-xs cursor-pointer">
+                                            🗑️
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="p-6 text-center text-xs text-slate-500 bg-slate-950 rounded-xl border border-slate-800/80">
+                        No hay cuentas bancarias registradas en tesorería. Haga clic en "+ Registrar Cuenta Bancaria" para agregar los números de cuenta oficiales de la empresa.
+                    </div>
+                @endif
+            </div>
+            @endif
 
             <!-- HISTÓRICO Y BITÁCORA DE TASAS CAMBIARIAS -->
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4"
@@ -660,6 +930,250 @@
                                 class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center space-x-1.5">
                             <span>🪙</span>
                             <span>Crear Moneda</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    <!-- ======================================================== -->
+    <!-- MODAL DIRECTORIO DE APIS MONETARIAS Y CAMBIARIAS EN VZLA -->
+    <!-- ======================================================== -->
+    @if($mostrarModalDirectorioApis)
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                
+                <!-- Encabezado del Modal con Identidad Venezolana -->
+                <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-6 py-5 flex justify-between items-start border-b border-slate-800 flex-shrink-0">
+                    <div class="space-y-1">
+                        <div class="flex items-center space-x-2">
+                            <span class="text-xl">🇻🇪</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                Directorio de Servicios Cambiarios
+                            </span>
+                        </div>
+                        <h3 class="text-lg font-black text-white flex items-center space-x-2">
+                            <span>Lista de APIs Monetarias en Venezuela</span>
+                        </h3>
+                        <p class="text-xs text-slate-400">
+                            Endpoints oficiales y de mercado para sincronizar en vivo cotizaciones de Dólar (USD), Euro (EUR), Peso Colombiano (COP) y Criptodivisas
+                        </p>
+                    </div>
+
+                    <button type="button" 
+                            wire:click="cerrarDirectorioApis" 
+                            class="text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 p-2 rounded-xl transition cursor-pointer text-sm font-bold">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Barra de Búsqueda y Filtros de Moneda -->
+                <div class="p-4 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+                    <!-- Buscador -->
+                    <div class="relative flex-1 min-w-[240px]">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500 text-xs">
+                            🔍
+                        </span>
+                        <input type="text" 
+                               wire:model.live.debounce.250ms="busquedaApi" 
+                               placeholder="Buscar por proveedor, moneda, descripción o endpoint..." 
+                               class="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:ring-2 focus:ring-indigo-500">
+                        @if(!empty($busquedaApi))
+                            <button type="button" 
+                                    wire:click="$set('busquedaApi', '')" 
+                                    class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-500 hover:text-white text-xs">
+                                ✕
+                            </button>
+                        @endif
+                    </div>
+
+                    <!-- Píldoras de Filtro por Divisa -->
+                    <div class="flex items-center space-x-1.5 text-xs bg-slate-900 p-1 rounded-xl border border-slate-800">
+                        @foreach(['TODAS' => 'Todas', 'USD' => '🇺🇸 USD', 'EUR' => '🇪🇺 EUR', 'COP' => '🇨🇴 COP', 'USDT' => '🪙 USDT'] as $claveFiltro => $etiquetaFiltro)
+                            <button type="button" 
+                                    wire:click="$set('filtroMonedaApi', '{{ $claveFiltro }}')"
+                                    class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition {{ $filtroMonedaApi === $claveFiltro ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white' }}">
+                                {{ $etiquetaFiltro }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+
+                <!-- Lista de APIs Monetarias en Tarjetas con Scroll -->
+                <div class="p-6 overflow-y-auto space-y-4 flex-1">
+                    @forelse($directorioApis as $apiItem)
+                        <div class="p-4 bg-slate-950/90 border border-slate-800 hover:border-indigo-500/50 rounded-2xl transition space-y-3 shadow-md hover:shadow-indigo-950/30 group">
+                            
+                            <!-- Cabecera de la API -->
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="flex items-start space-x-3">
+                                    <span class="text-2xl p-2 bg-slate-900 rounded-xl border border-slate-800 flex-shrink-0 group-hover:scale-110 transition-transform">
+                                        {{ $apiItem['icono'] ?? '🌐' }}
+                                    </span>
+                                    <div>
+                                        <div class="flex items-center space-x-2 flex-wrap">
+                                            <h4 class="text-sm font-bold text-white group-hover:text-indigo-300 transition">
+                                                {{ $apiItem['nombre'] }}
+                                            </h4>
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider {{ str_contains(strtolower($apiItem['tipo']), 'oficial') ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-300 border border-slate-700' }}">
+                                                {{ $apiItem['badge'] }}
+                                            </span>
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-black font-mono bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
+                                                {{ $apiItem['moneda'] }}
+                                            </span>
+                                        </div>
+                                        <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                            {{ $apiItem['descripcion'] }}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Botón Primario: Inyectar y Usar en el Configurador -->
+                                <button type="button" 
+                                        wire:click="seleccionarApiDelDirectorio('{{ $apiItem['url_endpoint'] }}', '{{ $apiItem['moneda'] }}')"
+                                        class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition flex items-center space-x-1.5 cursor-pointer flex-shrink-0 active:scale-95">
+                                    <span>⚡</span>
+                                    <span>Usar este Link de API</span>
+                                </button>
+                            </div>
+
+                            <!-- Enlaces y URLs Técnicas -->
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-slate-800/80 items-center text-xs">
+                                <!-- Endpoint JSON Directo -->
+                                <div class="sm:col-span-8 flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800 font-mono text-[11px] text-emerald-400 overflow-hidden"
+                                     title="URL directa del endpoint JSON">
+                                    <span class="text-slate-500 select-none">GET:</span>
+                                    <span class="truncate flex-1 select-all">{{ $apiItem['url_endpoint'] }}</span>
+                                </div>
+
+                                <!-- Enlace Externo a la Documentación Oficial -->
+                                <div class="sm:col-span-4 flex items-center justify-end space-x-2">
+                                    <a href="{{ $apiItem['url_web'] }}" 
+                                       target="_blank" 
+                                       rel="noopener noreferrer" 
+                                       class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl border border-slate-800 transition flex items-center space-x-1.5 text-[11px] font-semibold"
+                                       title="Abrir la documentación oficial o portal web en una pestaña nueva">
+                                        <span>📖</span>
+                                        <span>Documentación Web</span>
+                                        <span class="text-[9px] opacity-70">↗</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-8 text-center text-slate-500 space-y-2">
+                            <span class="text-3xl block">🔍</span>
+                            <strong class="text-white text-sm block">No se encontraron APIs con ese criterio</strong>
+                            <p class="text-xs text-slate-400">Intente con otro término o seleccione "Todas" en las pestañas de filtro.</p>
+                        </div>
+                    @endforelse
+                </div>
+
+                <!-- Pie del Modal -->
+                <div class="p-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 flex-shrink-0 text-xs text-slate-400">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-amber-400 font-bold">💡 Consejo:</span>
+                        <span>Al hacer clic en "Usar este Link de API", el sistema cargará el enlace y consultará automáticamente el monto.</span>
+                    </div>
+
+                    <button type="button" 
+                            wire:click="cerrarDirectorioApis" 
+                            class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl transition cursor-pointer">
+                        Cerrar Directorio
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- MODAL REGISTRAR / EDITAR CUENTA BANCARIA -->
+    @if($mostrarModalCuentaBancaria)
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col">
+                <div class="p-5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-xl">🏦</span>
+                        <h3 class="text-sm font-bold text-white">
+                            {{ $cuentaBancariaIdEdicion ? 'Editar Cuenta Bancaria' : 'Registrar Nueva Cuenta Bancaria (Tesorería)' }}
+                        </h3>
+                    </div>
+                    <button type="button" wire:click="cerrarModalCuentaBancaria" class="text-slate-400 hover:text-white font-bold text-lg cursor-pointer">&times;</button>
+                </div>
+
+                <form wire:submit.prevent="guardarCuentaBancaria" class="p-6 space-y-4 text-xs">
+                    <div>
+                        <label class="block text-slate-300 font-bold mb-1">Nombre del Banco / Institución Financiera *</label>
+                        <input type="text" 
+                               wire:model="cbBancoNombre" 
+                               placeholder="Ej: Banco de Venezuela, Banesco, Banco Mercantil, BNC, Chase Bank" 
+                               class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                        @error('cbBancoNombre') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div>
+                        <label class="block text-slate-300 font-bold mb-1">Número de Cuenta *</label>
+                        <input type="text" 
+                               wire:model="cbNumeroCuenta" 
+                               placeholder="Ej: 0102-0000-00-0000000000 (20 dígitos en Venezuela)" 
+                               class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                        @error('cbNumeroCuenta') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Tipo de Cuenta *</label>
+                            <select wire:model="cbTipoCuenta" 
+                                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                <option value="CORRIENTE">Corriente</option>
+                                <option value="AHORRO">Ahorro</option>
+                                <option value="INTERNACIONAL">Internacional / Divisa</option>
+                            </select>
+                            @error('cbTipoCuenta') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Moneda de la Cuenta *</label>
+                            <select wire:model="cbMonedaId" 
+                                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                @foreach($monedas as $m)
+                                    <option value="{{ $m->id }}">{{ $m->nombre }} ({{ $m->codigo }})</option>
+                                @endforeach
+                            </select>
+                            @error('cbMonedaId') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Saldo Actual / Inicial</label>
+                            <input type="number" 
+                                   step="0.01" 
+                                   wire:model="cbSaldoActual" 
+                                   placeholder="0.00" 
+                                   class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                            @error('cbSaldoActual') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-300 font-bold mb-1">Código Contable (VEN-NIF)</label>
+                            <input type="text" 
+                                   wire:model="cbCuentaContableCodigo" 
+                                   placeholder="Ej: 1.1.01.02.001" 
+                                   class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-indigo-500">
+                            @error('cbCuentaContableCodigo') <span class="text-rose-400 text-[11px] block mt-0.5">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex items-center justify-end space-x-2 border-t border-slate-800">
+                        <button type="button" 
+                                wire:click="cerrarModalCuentaBancaria" 
+                                class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl transition cursor-pointer">
+                            Cancelar
+                        </button>
+                        <button type="submit" 
+                                class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/30 transition cursor-pointer">
+                            {{ $cuentaBancariaIdEdicion ? 'Actualizar Cuenta' : 'Guardar Cuenta Bancaria' }}
                         </button>
                     </div>
                 </form>

@@ -57,7 +57,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
             <!-- Barra de Pestañas del Módulo -->
             <div class="flex items-center space-x-2 border-b border-slate-800 pb-3">
@@ -249,12 +249,15 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">Producto:</label>
-                        <select wire:model.live="kardexProductoId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                            <option value="">-- Todos los Productos --</option>
-                            @foreach($todosProductos as $p)
-                                <option value="{{ $p->id }}">{{ $p->codigo_interno }} - {{ $p->nombre }}</option>
-                            @endforeach
-                        </select>
+                        <div class="space-y-1.5">
+                            <input type="text" wire:model.live.debounce.300ms="busquedaProductoKardex" placeholder="🔍 Filtrar producto..." class="w-full bg-slate-950/80 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                            <select wire:model.live="kardexProductoId" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                                <option value="">-- Todos los Productos --</option>
+                                @foreach($productosKardex as $p)
+                                    <option value="{{ $p->id }}">{{ $p->codigo_interno }} - {{ $p->nombre }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
 
                     <div>
@@ -492,11 +495,14 @@
 
                         <div class="col-span-2">
                             <label class="block font-semibold text-slate-300 mb-1">Producto a Mover:</label>
-                            <select wire:model="productoIdMovimiento" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white">
-                                @foreach($todosProductos as $p)
-                                    <option value="{{ $p->id }}">{{ $p->codigo_interno }} - {{ $p->nombre }}</option>
-                                @endforeach
-                            </select>
+                            <div class="space-y-1.5">
+                                <input type="text" wire:model.live.debounce.300ms="busquedaProductoMovimiento" placeholder="🔍 Buscar por código o nombre..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                                <select wire:model="productoIdMovimiento" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white">
+                                    @foreach($productosMovimiento as $p)
+                                        <option value="{{ $p->id }}">{{ $p->codigo_interno }} - {{ $p->nombre }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
                         </div>
 
                         <div>

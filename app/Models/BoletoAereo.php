@@ -67,14 +67,17 @@ class BoletoAereo extends Model
     public static function generarNumeroBoleto(string $prefijoAerolinea = '044'): string
     {
         $prefijo = str_pad(substr($prefijoAerolinea, 0, 3), 3, '0', STR_PAD_LEFT);
+        $secuencia = 1;
         
-        $ultimo = static::where('numero_boleto', 'like', $prefijo . '%')
-            ->orderByDesc('numero_boleto')
-            ->first();
+        try {
+            $ultimo = static::where('numero_boleto', 'like', $prefijo . '%')
+                ->orderByDesc('numero_boleto')
+                ->first();
 
-        if ($ultimo) {
-            $secuencia = (int) substr($ultimo->numero_boleto, 3) + 1;
-        } else {
+            if ($ultimo) {
+                $secuencia = (int) substr($ultimo->numero_boleto, 3) + 1;
+            }
+        } catch (\Throwable $e) {
             $secuencia = 1;
         }
 
@@ -118,6 +121,8 @@ class BoletoAereo extends Model
                     $table->timestamps();
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error en asegurarTablaExiste de BoletoAereo: ' . $e->getMessage());
+        }
     }
 }

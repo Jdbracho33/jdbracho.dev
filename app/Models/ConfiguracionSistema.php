@@ -126,12 +126,33 @@ class ConfiguracionSistema extends Model
         return in_array($modo, [self::MODO_COMERCIO, self::MODO_HIBRIDO], true);
     }
 
+    private static ?self $instanciaCache = null;
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            self::limpiarCache();
+        });
+        static::deleted(function () {
+            self::limpiarCache();
+        });
+    }
+
+    public static function limpiarCache(): void
+    {
+        self::$instanciaCache = null;
+    }
+
     /**
-     * Obtener la instancia única de configuración maestra del sistema.
+     * Obtener la instancia única de configuración maestra del sistema (con memoización en memoria de petición).
      */
     public static function obtener(): self
     {
-        return static::firstOrCreate([], [
+        if (self::$instanciaCache !== null) {
+            return self::$instanciaCache;
+        }
+
+        return self::$instanciaCache = static::firstOrCreate([], [
             'sistema_activo' => true,
             'mensaje_bloqueo' => 'El sistema se encuentra temporalmente inactivo o suspendido por administración de licencias. Por favor comuníquese con el soporte técnico o proveedor del software para restablecer el servicio.',
             'codigo_secreto_acceso' => 'root0',
@@ -483,7 +504,9 @@ class ConfiguracionSistema extends Model
                     }
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('ConfiguracionSistema: Error asegurando columnas de tasa: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -495,6 +518,8 @@ class ConfiguracionSistema extends Model
             $config = static::obtener();
             $config->ultima_sincronizacion_tasa = $fecha ?? now();
             $config->save();
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('ConfiguracionSistema: Error marcando sincronización exitosa: ' . $e->getMessage());
+        }
     }
 }

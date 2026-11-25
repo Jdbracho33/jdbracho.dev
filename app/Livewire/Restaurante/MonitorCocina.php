@@ -31,8 +31,11 @@ class MonitorCocina extends Component
         $puedeAcceder = $usuario && (
             $usuario->esSuperAdmin()
             || $usuario->tieneRol('Administrador')
+            || $usuario->tieneRol('Cocinero')
             || $usuario->tieneRol('Mesonero')
             || $usuario->tieneRol('Cajero')
+            || $usuario->tienePermiso('cocina.revisar')
+            || $usuario->tienePermiso('cocina.reportar')
             || $usuario->tienePermiso('restaurante.comandar')
             || $usuario->tienePermiso('restaurante.mesas')
             || $usuario->tienePermiso('restaurante.revisar')

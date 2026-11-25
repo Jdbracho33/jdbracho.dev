@@ -90,15 +90,42 @@ return new class extends Migration
                     ]);
             } catch (\Throwable $e) {}
 
-            // Poblar producto_id a partir de detalles_movimiento_inventario si existen
+            // Poblar producto_id a partir de detalles_movimiento_inventario si existen (Multi-Motor: MySQL, PostgreSQL, SQLite)
             try {
                 if (Schema::hasTable('detalles_movimiento_inventario')) {
-                    DB::statement("
-                        UPDATE movimientos_inventario m
-                        JOIN detalles_movimiento_inventario d ON d.movimiento_inventario_id = m.id
-                        SET m.producto_id = d.producto_id
-                        WHERE m.producto_id IS NULL
-                    ");
+                    if ($driver === 'pgsql') {
+                        DB::statement("
+                            UPDATE movimientos_inventario
+                            SET producto_id = d.producto_id
+                            FROM detalles_movimiento_inventario d
+                            WHERE d.movimiento_inventario_id = movimientos_inventario.id
+                              AND movimientos_inventario.producto_id IS NULL
+                        ");
+                    } elseif ($driver === 'sqlite') {
+                        DB::statement("
+                            UPDATE movimientos_inventario
+                            SET producto_id = (
+                                SELECT d.producto_id
+                                FROM detalles_movimiento_inventario d
+                                WHERE d.movimiento_inventario_id = movimientos_inventario.id
+                                LIMIT 1
+                            )
+                            WHERE producto_id IS NULL
+                              AND EXISTS (
+                                SELECT 1
+                                FROM detalles_movimiento_inventario d
+                                WHERE d.movimiento_inventario_id = movimientos_inventario.id
+                            )
+                        ");
+                    } else {
+                        // MySQL / MariaDB
+                        DB::statement("
+                            UPDATE movimientos_inventario m
+                            JOIN detalles_movimiento_inventario d ON d.movimiento_inventario_id = m.id
+                            SET m.producto_id = d.producto_id
+                            WHERE m.producto_id IS NULL
+                        ");
+                    }
                 }
             } catch (\Throwable $e) {}
 
@@ -134,28 +161,39 @@ return new class extends Migration
             }
         }
 
-        // 5. Verificación y consolidación de índices cubrientes requeridos
+        // 5. Verificación y consolidación de índices cubrientes requeridos (Idempotente multi-motor)
+        $schemaManager = Schema::getConnection()->getSchemaBuilder();
+
         if (Schema::hasTable('detalles_factura')) {
             try {
-                Schema::table('detalles_factura', function (Blueprint $table) {
-                    $table->index(['factura_id', 'producto_id'], 'det_fac_prod_idx');
-                });
+                $indices = collect($schemaManager->getIndexes('detalles_factura'))->pluck('name')->all();
+                if (!in_array('det_fac_prod_idx', $indices, true)) {
+                    Schema::table('detalles_factura', function (Blueprint $table) {
+                        $table->index(['factura_id', 'producto_id'], 'det_fac_prod_idx');
+                    });
+                }
             } catch (\Throwable $e) {}
         }
 
         if (Schema::hasTable('facturas')) {
             try {
-                Schema::table('facturas', function (Blueprint $table) {
-                    $table->index(['deposito_id', 'estado', 'fecha_emision'], 'fac_dep_est_fecha_idx');
-                });
+                $indices = collect($schemaManager->getIndexes('facturas'))->pluck('name')->all();
+                if (!in_array('fac_dep_est_fecha_idx', $indices, true)) {
+                    Schema::table('facturas', function (Blueprint $table) {
+                        $table->index(['deposito_id', 'estado', 'fecha_emision'], 'fac_dep_est_fecha_idx');
+                    });
+                }
             } catch (\Throwable $e) {}
         }
 
         if (Schema::hasTable('asientos_detalles')) {
             try {
-                Schema::table('asientos_detalles', function (Blueprint $table) {
-                    $table->index(['cuenta_contable_id', 'comprobante_diario_id'], 'asiento_cta_comp_idx');
-                });
+                $indices = collect($schemaManager->getIndexes('asientos_detalles'))->pluck('name')->all();
+                if (!in_array('asiento_cta_comp_idx', $indices, true)) {
+                    Schema::table('asientos_detalles', function (Blueprint $table) {
+                        $table->index(['cuenta_contable_id', 'comprobante_diario_id'], 'asiento_cta_comp_idx');
+                    });
+                }
             } catch (\Throwable $e) {}
         }
     }

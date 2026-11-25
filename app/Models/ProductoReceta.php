@@ -60,6 +60,15 @@ class ProductoReceta extends Model
     }
 
     /**
+     * Calcula la cantidad efectiva de insumo por porción individual considerando el rendimiento de la receta.
+     */
+    public function cantidadPorPorcion(?float $rendimiento = null): float
+    {
+        $rend = $rendimiento ?? (float) ($this->productoPadre?->rendimiento_porciones > 0 ? $this->productoPadre->rendimiento_porciones : 1.0);
+        return round($this->cantidadConMerma() / max(0.0001, $rend), 4);
+    }
+
+    /**
      * Calcula el costo teórico que aporta este insumo a la receta
      */
     public function costoTeorico(): float

@@ -17,7 +17,7 @@
             'ruta' => route('admin.dashboard'),
             'icono' => '📊',
             'clave' => 'dashboard',
-            'permitido' => $esAdmin || $usuario->tienePermiso('ventas.revisar'),
+            'permitido' => true,
             'subtexto' => 'Métricas & KPIs en Vivo',
         ],
         [
@@ -50,8 +50,16 @@
             'ruta' => \Illuminate\Support\Facades\Route::has('cocina.monitor') ? route('cocina.monitor') : route('pos'),
             'icono' => '👨‍🍳',
             'clave' => 'monitor_cocina',
-            'permitido' => ($soportaRestaurante || $esAdmin || $usuario->tienePermiso('restaurante.comandar') || $usuario->tienePermiso('restaurante.revisar')) && ($esAdmin || $usuario->tienePermiso('restaurante.comandar') || $usuario->tienePermiso('restaurante.revisar') || $usuario->tieneRol('Mesonero') || $usuario->tieneRol('Cajero')),
+            'permitido' => ($soportaRestaurante || $esAdmin || $usuario->tieneRol('Cocinero') || $usuario->tienePermiso('cocina.revisar') || $usuario->tienePermiso('restaurante.comandar') || $usuario->tienePermiso('restaurante.revisar')) && ($esAdmin || $usuario->tieneRol('Cocinero') || $usuario->tienePermiso('cocina.revisar') || $usuario->tienePermiso('restaurante.comandar') || $usuario->tienePermiso('restaurante.revisar') || $usuario->tieneRol('Mesonero') || $usuario->tieneRol('Cajero')),
             'subtexto' => 'Despacho & Barra',
+        ],
+        [
+            'titulo' => 'Producción Cocina & Recetas',
+            'ruta' => \Illuminate\Support\Facades\Route::has('cocina.produccion') ? route('cocina.produccion') : route('pos'),
+            'icono' => '🍲',
+            'clave' => 'produccion_cocina',
+            'permitido' => ($soportaRestaurante || $esAdmin || $usuario->tieneRol('Cocinero') || $usuario->tienePermiso('cocina.revisar') || $usuario->tienePermiso('cocina.reportar') || $usuario->tienePermiso('cocina.recetas')) && ($esAdmin || $usuario->tieneRol('Cocinero') || $usuario->tienePermiso('cocina.revisar') || $usuario->tienePermiso('cocina.reportar') || $usuario->tienePermiso('cocina.recetas') || $usuario->tieneRol('Mesonero') || $usuario->tieneRol('Almacenista')),
+            'subtexto' => 'Reporte & Escandallos',
         ],
         [
             'titulo' => 'Presupuestos & Cotizaciones',
@@ -79,6 +87,15 @@
             'modulo_licencia' => 'facturas',
             'permitido' => $esAdmin || $usuario->tienePermiso('ventas.revisar'),
             'subtexto' => 'Visualizar & Reimprimir',
+        ],
+        [
+            'titulo' => 'Boletos Aéreos',
+            'ruta' => route('admin.facturas', ['tab' => 'boletos']),
+            'icono' => '✈️',
+            'clave' => 'boletos',
+            'modulo_licencia' => 'boletos',
+            'permitido' => $esAdmin || $usuario->tienePermiso('ventas.revisar'),
+            'subtexto' => 'Emisión & Pasajeros',
         ],
         [
             'titulo' => 'Libros Fiscales',
@@ -122,6 +139,24 @@
             'modulo_licencia' => 'inventario',
             'permitido' => $esAdmin || $usuario->tienePermiso('inventario.revisar') || $usuario->tienePermiso('sistema.configurar'),
             'subtexto' => 'Red Multisucursal & Tienda',
+        ],
+        [
+            'titulo' => 'Traslados de Mercancía',
+            'ruta' => route('admin.traslados'),
+            'icono' => '🚚',
+            'clave' => 'traslados',
+            'modulo_licencia' => 'inventario',
+            'permitido' => $esAdmin || $usuario->tienePermiso('inventario.trasladar') || $usuario->tienePermiso('inventario.revisar'),
+            'subtexto' => 'Entre Depósitos',
+        ],
+        [
+            'titulo' => 'Tomas de Inventario',
+            'ruta' => route('admin.tomas_inventario'),
+            'icono' => '📋',
+            'clave' => 'tomas_inventario',
+            'modulo_licencia' => 'inventario',
+            'permitido' => $esAdmin || $usuario->tienePermiso('inventario.conteo') || $usuario->tienePermiso('inventario.revisar'),
+            'subtexto' => 'Conteo Físico & Ajustes',
         ],
         [
             'titulo' => 'Compras & CxP',
@@ -178,6 +213,15 @@
             'subtexto' => 'Cotización Dólar Oficial',
         ],
         [
+            'titulo' => 'Tesorería & Bancos',
+            'ruta' => route('admin.monedas', ['tab' => 'bancos']),
+            'icono' => '🏦',
+            'clave' => 'bancos',
+            'modulo_licencia' => 'bancos',
+            'permitido' => $esAdmin || $usuario->tienePermiso('monedas.revisar'),
+            'subtexto' => 'Cuentas & Conciliación',
+        ],
+        [
             'titulo' => 'Contabilidad & Asientos',
             'ruta' => route('admin.contabilidad'),
             'icono' => '📊',
@@ -229,6 +273,26 @@
             'subtexto' => 'Windows / Mac / Linux',
         ],
     ];
+
+    // Evaluar permisos y licencias para ordenar: los autorizados van en la parte superior
+    $itemsAutorizados = [];
+    $itemsRestringidos = [];
+
+    foreach ($menuItems as $item) {
+        $moduloLic = $item['modulo_licencia'] ?? null;
+        $licenciaHabilitada = true;
+        if ($moduloLic && !$usuario?->esSuperAdmin()) {
+            $licenciaHabilitada = \App\Models\ConfiguracionSistema::moduloHabilitado($moduloLic);
+        }
+        $item['licencia_habilitada'] = $licenciaHabilitada;
+        $item['acceso_concedido'] = ($item['permitido'] && $licenciaHabilitada);
+
+        if ($item['acceso_concedido']) {
+            $itemsAutorizados[] = $item;
+        } else {
+            $itemsRestringidos[] = $item;
+        }
+    }
 @endphp
 
 <aside x-data="{ 
@@ -274,6 +338,29 @@
                 this.cambiarContraste('normal');
                 this.cambiarDensidad('normal');
                 this.cambiarAnimaciones('activas');
+            },
+            centrarItemActivo() {
+                this.$nextTick(() => {
+                    const nav = this.$refs.menuNav;
+                    const activo = this.$refs.itemActivo || document.getElementById('item-menu-activo');
+                    if (nav && activo) {
+                        const scrollDestino = activo.offsetTop - (nav.clientHeight / 2) + (activo.offsetHeight / 2);
+                        nav.scrollTo({
+                            top: Math.max(0, scrollDestino),
+                            behavior: 'smooth'
+                        });
+                    }
+                });
+            },
+            scrollAlMedio(elemento) {
+                const nav = this.$refs.menuNav;
+                if (nav && elemento) {
+                    const scrollDestino = elemento.offsetTop - (nav.clientHeight / 2) + (elemento.offsetHeight / 2);
+                    nav.scrollTo({
+                        top: Math.max(0, scrollDestino),
+                        behavior: 'smooth'
+                    });
+                }
             }
        }" 
        x-init="
@@ -282,6 +369,21 @@
             contrasteActual = localStorage.getItem('erp_contraste') || 'normal';
             densidadActual = localStorage.getItem('erp_densidad') || 'normal';
             animacionesActual = localStorage.getItem('erp_animaciones') || 'activas';
+            centrarItemActivo();
+            setTimeout(() => centrarItemActivo(), 150);
+            if (!window.__sidebarCentradoListener) {
+                window.__sidebarCentradoListener = true;
+                document.addEventListener('livewire:navigated', () => {
+                    setTimeout(() => {
+                        const nav = document.querySelector('[x-ref=\'menuNav\']');
+                        const activo = document.getElementById('item-menu-activo');
+                        if (nav && activo) {
+                            const scrollDestino = activo.offsetTop - (nav.clientHeight / 2) + (activo.offsetHeight / 2);
+                            nav.scrollTo({ top: Math.max(0, scrollDestino), behavior: 'smooth' });
+                        }
+                    }, 80);
+                });
+            }
        "
        @abrir-modal-visualizacion.window="modalVisualizacion = true" 
        @abrir-menu-movil.window="movilAbierto = true"
@@ -383,7 +485,7 @@
 
                 <div class="flex items-center space-x-1">
                     <!-- Botón Flecha para Colapsar / Expandir Barra Lateral Completa (Desktop) -->
-                    <button @click="colapsado = !colapsado" 
+                    <button @click="colapsado = !colapsado; setTimeout(() => centrarItemActivo(), 320)" 
                             :title="colapsado ? 'Presione la flecha para ver la barra lateral completa' : 'Presione la flecha para retraer la barra lateral'"
                             class="hidden lg:flex p-1.5 rounded-xl text-slate-300 hover:text-white bg-slate-800/90 hover:bg-indigo-600 transition items-center justify-center flex-shrink-0 shadow border border-slate-700/60 group">
                         <svg class="w-4 h-4 transform transition-transform duration-300 text-indigo-400 group-hover:text-white" 
@@ -469,70 +571,88 @@
             </button>
         </div>
 
-        <!-- Lista de Navegación con Letras Más Pequeñas y Compactas -->
-        <nav class="flex-1 overflow-y-auto p-2 space-y-0.5">
+        <!-- Lista de Navegación con Letras Más Pequeñas y Compactas (Módulos Autorizados arriba, centrado automático) -->
+        <nav class="relative flex-1 overflow-y-auto p-2 space-y-0.5 scroll-smooth" x-ref="menuNav">
             <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider px-2.5 mb-1" x-show="!colapsado || movilAbierto">
-                <span x-show="!busquedaCarpeta">Módulos del Sistema</span>
+                <span x-show="!busquedaCarpeta">Módulos Disponibles</span>
                 <span x-show="busquedaCarpeta" class="text-indigo-400">Resultados de búsqueda:</span>
             </div>
 
-            @foreach($menuItems as $item)
+            <!-- Módulos con Permiso Concedido (Prioridad Superior) -->
+            @foreach($itemsAutorizados as $item)
                 @php
                     $textoBusqueda = strtolower($item['titulo'] . ' ' . $item['subtexto'] . ' ' . $item['clave']);
-                    $moduloLic = $item['modulo_licencia'] ?? null;
-                    $licenciaHabilitada = true;
-                    if ($moduloLic && !$usuario?->esSuperAdmin()) {
-                        $licenciaHabilitada = \App\Models\ConfiguracionSistema::moduloHabilitado($moduloLic);
-                    }
+                    $esActivo = ($moduloActivo === $item['clave']);
                 @endphp
-                @if(!$licenciaHabilitada)
-                    <!-- Bloqueado por Licencia del Distribuidor -->
-                    <div class="flex items-center py-2 rounded-lg text-[11px] text-slate-600 cursor-not-allowed opacity-50"
-                         x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
-                         :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
-                         title="Módulo no habilitado en su plan de licencia. Contacte a su distribuidor.">
-                        <span class="text-sm flex-shrink-0 grayscale">{{ $item['icono'] }}</span>
-                        <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
-                            <span class="block truncate leading-tight text-[11px] flex items-center space-x-1">
-                                <span>{{ $item['titulo'] }}</span>
-                                <span class="text-[8px] text-amber-500 font-bold">🔒</span>
-                            </span>
-                            <span class="text-[8px] text-amber-500/70 block truncate font-normal leading-none mt-0.5">Plan de Licencia</span>
-                        </div>
+                <a href="{{ $item['ruta'] }}" 
+                   @if($esActivo) x-ref="itemActivo" id="item-menu-activo" data-activo="true" @endif
+                   @click="movilAbierto = false; scrollAlMedio($el)"
+                   x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
+                   :title="colapsado && !movilAbierto ? '{{ $item['titulo'] }}' : ''"
+                   :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
+                   class="flex items-center py-2 rounded-lg text-[11px] font-medium transition group {{ $esActivo ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20 ring-1 ring-white/20' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                    <span class="text-sm flex-shrink-0">{{ $item['icono'] }}</span>
+                    
+                    <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
+                        <span class="block truncate leading-tight text-[11px] font-semibold">{{ $item['titulo'] }}</span>
+                        <span class="text-[8px] text-slate-400 block truncate group-hover:text-slate-300 font-normal leading-none mt-0.5">
+                            {{ $item['subtexto'] }}
+                        </span>
                     </div>
-                @elseif($item['permitido'])
-                    <a href="{{ $item['ruta'] }}" 
-                       @click="movilAbierto = false"
-                       x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
-                       :title="colapsado && !movilAbierto ? '{{ $item['titulo'] }}' : ''"
-                       :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
-                       class="flex items-center py-2 rounded-lg text-[11px] font-medium transition group {{ $moduloActivo === $item['clave'] ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
-                        <span class="text-sm flex-shrink-0">{{ $item['icono'] }}</span>
-                        
-                        <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
-                            <span class="block truncate leading-tight text-[11px] font-semibold">{{ $item['titulo'] }}</span>
-                            <span class="text-[8px] text-slate-400 block truncate group-hover:text-slate-300 font-normal leading-none mt-0.5">
-                                {{ $item['subtexto'] }}
-                            </span>
-                        </div>
-                    </a>
-                @else
-                    <!-- Ítem Bloqueado por Falta de Permiso -->
-                    <div class="flex items-center py-2 rounded-lg text-[11px] text-slate-600 cursor-not-allowed opacity-50"
-                         x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
-                         :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
-                         title="Acceso restringido: requiere permiso de {{ $item['titulo'] }}">
-                        <span class="text-sm flex-shrink-0 grayscale">{{ $item['icono'] }}</span>
-                        <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
-                            <span class="block truncate leading-tight text-[11px] flex items-center space-x-1">
-                                <span>{{ $item['titulo'] }}</span>
-                                <span class="text-[8px] text-rose-500 font-bold">🔒</span>
-                            </span>
-                            <span class="text-[8px] text-slate-600 block truncate font-normal leading-none mt-0.5">Sin permiso</span>
-                        </div>
-                    </div>
-                @endif
+                </a>
             @endforeach
+
+            <!-- Módulos Restringidos o Sin Licencia (Al final de la lista) -->
+            @if(count($itemsRestringidos) > 0)
+                <div class="pt-3 pb-1 px-2.5" x-show="!busquedaCarpeta && (!colapsado || movilAbierto)">
+                    <div class="border-t border-slate-800/80 mb-2"></div>
+                    <span class="text-[9px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                        <span>🔒</span>
+                        <span>Restringidos / Sin Acceso</span>
+                    </span>
+                </div>
+                <div class="my-1 border-t border-slate-800/80 lg:hidden" x-show="busquedaCarpeta || (colapsado && !movilAbierto)"></div>
+
+                @foreach($itemsRestringidos as $item)
+                    @php
+                        $textoBusqueda = strtolower($item['titulo'] . ' ' . $item['subtexto'] . ' ' . $item['clave']);
+                        $esActivo = ($moduloActivo === $item['clave']);
+                    @endphp
+                    @if(!$item['licencia_habilitada'])
+                        <!-- Bloqueado por Licencia del Distribuidor -->
+                        <div @if($esActivo) x-ref="itemActivo" id="item-menu-activo" data-activo="true" @endif
+                             class="flex items-center py-2 rounded-lg text-[11px] text-slate-600 cursor-not-allowed opacity-50"
+                             x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
+                             :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
+                             title="Módulo no habilitado en su plan de licencia. Contacte a su distribuidor.">
+                            <span class="text-sm flex-shrink-0 grayscale">{{ $item['icono'] }}</span>
+                            <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
+                                <span class="block truncate leading-tight text-[11px] flex items-center space-x-1">
+                                    <span>{{ $item['titulo'] }}</span>
+                                    <span class="text-[8px] text-amber-500 font-bold">🔒</span>
+                                </span>
+                                <span class="text-[8px] text-amber-500/70 block truncate font-normal leading-none mt-0.5">Plan de Licencia</span>
+                            </div>
+                        </div>
+                    @else
+                        <!-- Ítem Bloqueado por Falta de Permiso -->
+                        <div @if($esActivo) x-ref="itemActivo" id="item-menu-activo" data-activo="true" @endif
+                             class="flex items-center py-2 rounded-lg text-[11px] text-slate-600 cursor-not-allowed opacity-50"
+                             x-show="!busquedaCarpeta || '{{ $textoBusqueda }}'.includes(busquedaCarpeta.toLowerCase())"
+                             :class="{ 'justify-center !px-1.5': colapsado && !movilAbierto, 'space-x-2.5 px-2.5': !colapsado || movilAbierto }"
+                             title="Acceso restringido: requiere permiso de {{ $item['titulo'] }}">
+                            <span class="text-sm flex-shrink-0 grayscale">{{ $item['icono'] }}</span>
+                            <div class="overflow-hidden" x-show="!colapsado || movilAbierto">
+                                <span class="block truncate leading-tight text-[11px] flex items-center space-x-1">
+                                    <span>{{ $item['titulo'] }}</span>
+                                    <span class="text-[8px] text-rose-500 font-bold">🔒</span>
+                                </span>
+                                <span class="text-[8px] text-slate-600 block truncate font-normal leading-none mt-0.5">Sin permiso</span>
+                            </div>
+                        </div>
+                    @endif
+                @endforeach
+            @endif
 
             <!-- Separador visual -->
             <div class="my-1.5 border-t border-slate-800/80 mx-1"></div>

@@ -51,7 +51,7 @@ return new class extends Migration
             $table->text('descripcion')->nullable();
             $table->foreignId('categoria_id')->constrained('categorias');
             $table->foreignId('unidad_medida_id')->constrained('unidades_medida');
-            $table->enum('tipo_costeo', ['PROMEDIO', 'ULTIMO'])->default('PROMEDIO');
+            $table->string('tipo_costeo', 30)->default('PROMEDIO');
             $table->decimal('costo_promedio', 18, 4)->default(0);
             $table->decimal('ultimo_costo', 18, 4)->default(0);
             $table->decimal('precio_venta_base', 18, 4)->default(0); // Precio en moneda de referencia (USD o local)
@@ -82,7 +82,7 @@ return new class extends Migration
         Schema::create('movimientos_inventario', function (Blueprint $table) {
             $table->id();
             $table->string('correlativo', 40)->unique();
-            $table->enum('tipo_movimiento', ['ENTRADA', 'SALIDA', 'TRASLADO', 'MERMA', 'AJUSTE']);
+            $table->string('tipo_movimiento', 30);
             $table->foreignId('deposito_origen_id')->nullable()->constrained('depositos');
             $table->foreignId('deposito_destino_id')->nullable()->constrained('depositos');
             $table->string('documento_tipo', 50)->nullable(); // VENTA, COMPRA, TRASLADO_INTERNO

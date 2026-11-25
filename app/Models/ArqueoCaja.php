@@ -279,6 +279,8 @@ class ArqueoCaja extends Model
                     });
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error en asegurarTablaExiste de ArqueoCaja: ' . $e->getMessage());
+        }
     }
 }

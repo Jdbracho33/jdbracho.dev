@@ -1,3 +1,6 @@
+@php
+    $empresaDatos = $empresaDatos ?? $this->empresa ?? \App\Models\Empresa::obtenerDatos();
+@endphp
 <div class="h-screen flex bg-slate-100 font-sans text-slate-800 overflow-hidden"
      x-data="{
         notificacion: null,
@@ -254,6 +257,14 @@
                 <span>⚡</span>
                 <span class="tracking-wide">RJ11</span>
             </button>
+
+            <!-- Acceso Directo al POS de Restaurante y Salón -->
+            <a href="{{ route('pos.restaurante') }}" 
+               class="px-3 py-1.5 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-black rounded-xl text-xs flex items-center space-x-1.5 shadow-lg shadow-orange-600/25 transition transform active:scale-95 cursor-pointer"
+               title="Ir al Punto de Venta de Restaurante, Salón y Comandas">
+                <span>🍽️</span>
+                <span class="tracking-wide">RESTAURANTE</span>
+            </a>
 
             <!-- ¿Qué significa cada término? (Glosario Pedagógico POS) -->
             <x-boton-glosario modulo="pos" />
@@ -596,6 +607,66 @@
                                                 <span>Sucursales</span>
                                             </button>
                                         </div>
+
+                                        @php
+                                            $tieneLotes = !empty($item['maneja_lotes']) || !empty($item['numero_lote']) || !empty($item['lotes_disponibles']);
+                                            $tieneSeriales = !empty($item['maneja_seriales']) || !empty($item['serial_imei']) || !empty($item['seriales_disponibles']);
+                                            $listaLotes = $item['lotes_disponibles'] ?? ($tieneLotes ? $this->obtenerLotesProducto($item['producto_id']) : []);
+                                            $listaSeriales = $item['seriales_disponibles'] ?? ($tieneSeriales ? $this->obtenerSerialesProducto($item['producto_id']) : []);
+                                        @endphp
+
+                                        @if($tieneLotes || !empty($listaLotes))
+                                            <div class="mt-1.5 flex items-center space-x-1.5 text-xs">
+                                                <span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded flex items-center space-x-1">
+                                                    <span>🏷️</span>
+                                                    <span>Lote FEFO:</span>
+                                                </span>
+                                                @if(!empty($listaLotes))
+                                                    <select wire:change="asignarLoteItem({{ $index }}, $event.target.value)"
+                                                            class="text-xs py-0.5 px-2 border border-amber-300 rounded-md bg-amber-50/70 text-amber-950 font-mono font-medium focus:ring-1 focus:ring-amber-500">
+                                                        @foreach($listaLotes as $lt)
+                                                            <option value="{{ $lt['numero_lote'] }}" {{ ($item['numero_lote'] ?? '') === $lt['numero_lote'] ? 'selected' : '' }}>
+                                                                {{ $lt['numero_lote'] }} (Vence: {{ \Carbon\Carbon::parse($lt['fecha_vencimiento'])->format('d/m/Y') }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <input type="text" 
+                                                           value="{{ $item['numero_lote'] ?? '' }}" 
+                                                           wire:change="asignarLoteItem({{ $index }}, $event.target.value)"
+                                                           wire:blur="asignarLoteItem({{ $index }}, $event.target.value)"
+                                                           placeholder="N° Lote" 
+                                                           class="text-xs py-0.5 px-2 border border-amber-300 rounded-md bg-amber-50/70 text-amber-950 font-mono w-28 focus:ring-1 focus:ring-amber-500">
+                                                @endif
+                                            </div>
+                                        @endif
+
+                                        @if($tieneSeriales || !empty($listaSeriales))
+                                            <div class="mt-1.5 flex items-center space-x-1.5 text-xs">
+                                                <span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded flex items-center space-x-1">
+                                                    <span>🔢</span>
+                                                    <span>Serial/IMEI:</span>
+                                                </span>
+                                                @if(!empty($listaSeriales))
+                                                    <select wire:change="asignarSerialItem({{ $index }}, $event.target.value)"
+                                                            class="text-xs py-0.5 px-2 border border-sky-300 rounded-md bg-sky-50/70 text-sky-950 font-mono font-medium focus:ring-1 focus:ring-sky-500">
+                                                        <option value="">-- Seleccionar Serial --</option>
+                                                        @foreach($listaSeriales as $srl)
+                                                            <option value="{{ $srl }}" {{ ($item['serial_imei'] ?? '') === $srl ? 'selected' : '' }}>
+                                                                {{ $srl }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <input type="text" 
+                                                           value="{{ $item['serial_imei'] ?? '' }}" 
+                                                           wire:change="asignarSerialItem({{ $index }}, $event.target.value)"
+                                                           wire:blur="asignarSerialItem({{ $index }}, $event.target.value)"
+                                                           placeholder="Serial / IMEI" 
+                                                           class="text-xs py-0.5 px-2 border border-sky-300 rounded-md bg-sky-50/70 text-sky-950 font-mono w-36 focus:ring-1 focus:ring-sky-500">
+                                                @endif
+                                            </div>
+                                        @endif
                                     </td>
                                     <td class="py-3 px-4 text-center">
                                         <span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded font-mono">{{ $item['unidad'] }}</span>
@@ -613,6 +684,8 @@
                                                max="{{ $item['stock_disponible'] }}"
                                                value="{{ ($item['es_pesable'] ?? false) ? number_format($item['cantidad'], 4, '.', '') : (int)$item['cantidad'] }}"
                                                wire:change="actualizarCantidad({{ $index }}, $event.target.value)"
+                                               wire:blur="actualizarCantidad({{ $index }}, $event.target.value)"
+                                               wire:keydown.enter.prevent="actualizarCantidad({{ $index }}, $event.target.value)"
                                                class="w-24 text-center border border-slate-300 rounded-lg py-1 px-1 text-sm font-bold font-mono focus:ring-2 focus:ring-indigo-500">
                                         @if(($item['unidades_por_caja'] ?? 1) > 1)
                                             <button type="button" 
@@ -655,8 +728,8 @@
                 <!-- Barra Inferior de Acciones Rápidas -->
                 <div class="p-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-xs text-slate-500">
                     <span>Total Ítems: <strong>{{ count($carrito) }}</strong> renglones</span>
-                    <button wire:click="vaciarCarrito" 
-                            @click="confirm('¿Desea vaciar todos los renglones?') || $event.stopImmediatePropagation()"
+                    <button wire:click="solicitarVaciarCarrito" 
+                            @click="confirm('¿Desea vaciar todos los renglones del carrito?') || $event.stopImmediatePropagation()"
                             class="text-rose-600 hover:underline font-semibold">
                         Vaciar Carrito
                     </button>
@@ -751,7 +824,7 @@
             <div class="space-y-2 pt-4 border-t border-slate-200">
                 <button type="button" 
                         wire:click="abrirCobro"
-                        :disabled="{{ count($carrito) === 0 ? 'true' : 'false' }}"
+                        @disabled(count($carrito) === 0)
                         class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black text-base rounded-xl shadow-lg hover:shadow-emerald-600/30 transition flex items-center justify-center space-x-2 cursor-pointer active:scale-98">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
@@ -773,7 +846,7 @@
         </div>
         <button type="button" 
                 wire:click="abrirCobro"
-                :disabled="{{ count($carrito) === 0 ? 'true' : 'false' }}"
+                @disabled(count($carrito) === 0)
                 class="px-5 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white font-black rounded-xl text-xs flex items-center space-x-2 shadow-lg shadow-emerald-600/30 active:scale-95 transition flex-shrink-0 cursor-pointer">
             <span class="text-base">💳</span>
             <span>COBRAR ({{ count($carrito) }})</span>
@@ -1014,6 +1087,7 @@
                                         <input type="number" 
                                                step="0.01" 
                                                wire:model.live="montoPagoIngresado" 
+                                               wire:keydown.enter.prevent="agregarPago"
                                                class="w-full bg-white border-2 border-indigo-200 focus:border-indigo-600 rounded-xl px-3 py-2 text-base font-black text-slate-900 focus:ring-2 focus:ring-indigo-500 font-mono">
                                         <span class="absolute right-3 top-2.5 text-xs font-bold text-slate-400">
                                             {{ $this->metodoSeleccionado?->moneda?->codigo ?? 'VES' }}
@@ -1184,7 +1258,7 @@
                     <button type="button" 
                             wire:click="procesarVenta"
                             wire:loading.attr="disabled"
-                            :disabled="{{ $this->restantePorPagarBase > 0.05 ? 'true' : 'false' }}"
+                            @disabled(!empty($pagosRegistrados) && $this->restantePorPagarBase > 0.05)
                             class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-xl shadow-lg transition flex items-center space-x-2">
                         <span wire:loading.remove wire:target="procesarVenta">CONFIRMAR Y EMITIR FACTURA [F12]</span>
                         <span wire:loading wire:target="procesarVenta" class="flex items-center space-x-2">
@@ -2405,8 +2479,10 @@
                             $corte = $this->datosCorteX; 
                             $esperadoBs = (float) $corte['total_esperado_efectivo_bs'];
                             $esperadoUsd = (float) $corte['total_esperado_efectivo_usd'];
-                            $difBs = round((float) $this->conteoFisicoEfectivoBs - $esperadoBs, 2);
-                            $difUsd = round((float) $this->conteoFisicoEfectivoUsd - $esperadoUsd, 2);
+                            $valConteoBs = (float) ($conteoFisicoEfectivoBs ?? $this->conteoFisicoEfectivoBs ?? 0);
+                            $valConteoUsd = (float) ($conteoFisicoEfectivoUsd ?? $this->conteoFisicoEfectivoUsd ?? 0);
+                            $difBs = round($valConteoBs - $esperadoBs, 2);
+                            $difUsd = round($valConteoUsd - $esperadoUsd, 2);
                         @endphp
 
                         <div class="space-y-5 text-xs">
@@ -2636,7 +2712,10 @@
     <!-- MODAL DE TICKET IMPRIMIBLE DE ARQUEO / CIERRE DE CAJA          -->
     <!-- ============================================================== -->
     @if($mostrarModalTicketArqueo && $this->arqueoSeleccionado)
-        @php $arqTicket = $this->arqueoSeleccionado; @endphp
+        @php
+            $arqTicket = $this->arqueoSeleccionado;
+            $empresaDatos = $empresaDatos ?? $this->empresa ?? \App\Models\Empresa::obtenerDatos();
+        @endphp
         <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
             <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 

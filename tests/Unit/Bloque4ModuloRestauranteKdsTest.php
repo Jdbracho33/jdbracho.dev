@@ -322,4 +322,254 @@ class Bloque4ModuloRestauranteKdsTest extends TestCase
     {
         $this->assertTrue(class_exists(\Database\Seeders\HistorialCincoDiasSeeder::class));
     }
+
+    /**
+     * TEST 11: Vistas de restaurante no usan llamadas estáticas a modelos sin calificar namespace.
+     */
+    public function test_vistas_restaurante_no_usan_modelos_sin_namespace(): void
+    {
+        $posView = file_get_contents(resource_path('views/livewire/restaurante/pos-restaurante.blade.php'));
+        
+        $this->assertStringNotContainsString('{{ Mesa::find', $posView, 'Mesa debe estar completamente calificada o inyectada por el componente');
+        $this->assertStringNotContainsString('@foreach(Usuario::where', $posView, 'Usuario debe estar calificado o inyectado');
+        $this->assertStringNotContainsString('{{ Empresa::obtenerDatos()', $posView, 'Empresa debe estar calificada o inyectada');
+    }
+
+    /**
+     * TEST 12: Métodos estáticos de resolución rápida en Moneda y Cliente.
+     */
+    public function test_helpers_estaticos_moneda_y_cliente_restaurante(): void
+    {
+        $this->assertTrue(method_exists(\App\Models\Moneda::class, 'obtenerMonedaBase'));
+        $this->assertTrue(method_exists(\App\Models\Moneda::class, 'obtenerMonedaDivisa'));
+        $this->assertTrue(method_exists(\App\Models\Moneda::class, 'obtenerMonedaReferencia'));
+        $this->assertTrue(method_exists(\App\Models\Cliente::class, 'obtenerClienteContado'));
+
+        $monedaRefClass = new \ReflectionClass(\App\Models\Moneda::class);
+        $this->assertTrue($monedaRefClass->getMethod('obtenerMonedaBase')->isStatic());
+        $this->assertTrue($monedaRefClass->getMethod('obtenerMonedaDivisa')->isStatic());
+
+        $clienteRefClass = new \ReflectionClass(\App\Models\Cliente::class);
+        $this->assertTrue($clienteRefClass->getMethod('obtenerClienteContado')->isStatic());
+    }
+
+    /**
+     * TEST 13: Gestión de Salón - Métodos y Propiedades para Mesas y Áreas/Zonas.
+     */
+    public function test_pos_restaurante_gestion_salon_mesas_y_areas(): void
+    {
+        $pos = new PosRestaurante();
+
+        // 1. Propiedades de control de modal y pestañas
+        $this->assertFalse($pos->modalGestionSalonVisible);
+        $this->assertSame('mesas', $pos->tabGestionSalon);
+        $this->assertSame('', $pos->nuevaMesaCodigo);
+        $this->assertSame(4, $pos->nuevaMesaCapacidad);
+        $this->assertNull($pos->nuevaMesaZonaId);
+        $this->assertSame('', $pos->nuevaZonaNombre);
+        $this->assertNull($pos->mesaEditandoId);
+        $this->assertNull($pos->zonaEditandoId);
+
+        // 2. Existencia de métodos de gestión de mesas y zonas
+        $this->assertTrue(method_exists($pos, 'abrirGestionSalon'));
+        $this->assertTrue(method_exists($pos, 'cerrarGestionSalon'));
+        $this->assertTrue(method_exists($pos, 'crearMesa'));
+        $this->assertTrue(method_exists($pos, 'eliminarMesa'));
+        $this->assertTrue(method_exists($pos, 'iniciarEdicionMesa'));
+        $this->assertTrue(method_exists($pos, 'guardarEdicionMesa'));
+        $this->assertTrue(method_exists($pos, 'cancelarEdicionMesa'));
+        $this->assertTrue(method_exists($pos, 'crearZona'));
+        $this->assertTrue(method_exists($pos, 'eliminarZona'));
+        $this->assertTrue(method_exists($pos, 'iniciarEdicionZona'));
+        $this->assertTrue(method_exists($pos, 'guardarEdicionZona'));
+        $this->assertTrue(method_exists($pos, 'cancelarEdicionZona'));
+
+        // 3. Comportamiento en memoria de edición y cancelación
+        $pos->mesaEditandoId = 99;
+        $pos->mesaEditandoCodigo = 'VIP-1';
+        $pos->mesaEditandoCapacidad = 8;
+        $pos->mesaEditandoZonaId = 2;
+        $pos->cancelarEdicionMesa();
+        $this->assertNull($pos->mesaEditandoId);
+        $this->assertSame('', $pos->mesaEditandoCodigo);
+
+        $pos->zonaEditandoId = 5;
+        $pos->zonaEditandoNombre = 'Terraza';
+        $pos->cancelarEdicionZona();
+        $this->assertNull($pos->zonaEditandoId);
+        $this->assertSame('', $pos->zonaEditandoNombre);
+
+        // 4. Protección de mesas ocupadas
+        $mesaOcupada = new Mesa([
+            'codigo_nombre' => 'M-1',
+            'estado' => Mesa::ESTADO_OCUPADA,
+        ]);
+        $this->assertTrue($mesaOcupada->estaOcupada());
+        $this->assertFalse($mesaOcupada->estaLibre());
+
+        // 5. Cierre de modal de gestión de salón
+        $pos->modalGestionSalonVisible = true;
+        $pos->cerrarGestionSalon();
+        $this->assertFalse($pos->modalGestionSalonVisible);
+    }
+
+    /**
+     * TEST 14: Sistema de Facturación y Liquidación Multimoneda Completo (como POS normal).
+     */
+    public function test_pos_restaurante_sistema_facturacion_pos_completo(): void
+    {
+        $pos = new PosRestaurante();
+
+        // 1. Métodos y propiedades de facturación
+        $this->assertFalse($pos->modalCobroVisible);
+        $this->assertFalse($pos->mostrarModalCobro);
+        $this->assertFalse($pos->mostrarModalFacturaEmitida);
+        $this->assertFalse($pos->modalNuevoClienteVisible);
+        $this->assertSame('FACTURA', $pos->tipoDocumento);
+        $this->assertSame('EFECTIVO_BS', $pos->metodoCambio);
+        $this->assertIsArray($pos->pagosRegistrados);
+        $this->assertCount(0, $pos->pagosRegistrados);
+
+        $this->assertTrue(method_exists($pos, 'abrirModalCobro'));
+        $this->assertTrue(method_exists($pos, 'seleccionarMetodo'));
+        $this->assertTrue(method_exists($pos, 'setMontoRapido'));
+        $this->assertTrue(method_exists($pos, 'agregarPago'));
+        $this->assertTrue(method_exists($pos, 'eliminarPago'));
+        $this->assertTrue(method_exists($pos, 'crearClienteRapido'));
+        $this->assertTrue(method_exists($pos, 'ejecutarCobroYFacturacion'));
+        $this->assertTrue(method_exists($pos, 'cerrarModalFacturaEmitida'));
+
+        // 2. Computed properties multimoneda
+        $this->assertTrue(method_exists($pos, 'metodoSeleccionado'));
+        $this->assertTrue(method_exists($pos, 'tasaPagoActual'));
+        $this->assertTrue(method_exists($pos, 'totalesComanda'));
+        $this->assertTrue(method_exists($pos, 'totalComandaRef'));
+        $this->assertTrue(method_exists($pos, 'totalComandaBase'));
+        $this->assertTrue(method_exists($pos, 'totalPagadoBase'));
+        $this->assertTrue(method_exists($pos, 'totalPagadoRef'));
+        $this->assertTrue(method_exists($pos, 'restantePorPagarBase'));
+        $this->assertTrue(method_exists($pos, 'restantePorPagarRef'));
+        $this->assertTrue(method_exists($pos, 'cambioBase'));
+        $this->assertTrue(method_exists($pos, 'cambioRef'));
+        $this->assertTrue(method_exists($pos, 'equivalenteBaseIngresado'));
+
+        // Totales sin comanda activa deben ser cero
+        $this->assertSame(0.0, $pos->totalComandaBase);
+        $this->assertSame(0.0, $pos->totalComandaRef);
+
+        // 3. Flujo en memoria de pagos registrados (split payments)
+        $pos->pagosRegistrados[] = [
+            'metodo_pago_id' => 1,
+            'nombre_metodo' => 'Efectivo Bs.',
+            'moneda_id' => 1,
+            'simbolo_moneda' => 'Bs.',
+            'codigo_moneda' => 'VES',
+            'tasa_cambio_pago' => 1.0,
+            'monto_en_moneda' => 500.00,
+            'monto_equivalente_base' => 500.00,
+            'referencia_operacion' => null,
+            'banco_origen' => null,
+        ];
+        $pos->pagosRegistrados[] = [
+            'metodo_pago_id' => 2,
+            'nombre_metodo' => 'Divisas USD',
+            'moneda_id' => 2,
+            'simbolo_moneda' => '$',
+            'codigo_moneda' => 'USD',
+            'tasa_cambio_pago' => 50.0,
+            'monto_en_moneda' => 10.00,
+            'monto_equivalente_base' => 500.00,
+            'referencia_operacion' => 'CASH-USD',
+            'banco_origen' => null,
+        ];
+
+        $this->assertCount(2, $pos->pagosRegistrados);
+        $this->assertSame(1000.00, $pos->totalPagadoBase);
+
+        // Eliminar segundo pago
+        $pos->eliminarPago(1);
+        $this->assertCount(1, $pos->pagosRegistrados);
+        $this->assertSame(500.00, $pos->totalPagadoBase);
+
+        // 4. Modal de Factura Reciente
+        $pos->mostrarModalFacturaEmitida = true;
+        $pos->facturaRecienteId = 123;
+        $pos->facturaRecienteNumero = 'FAC-000123';
+        $pos->cerrarModalFacturaEmitida();
+        $this->assertFalse($pos->mostrarModalFacturaEmitida);
+        $this->assertNull($pos->facturaRecienteId);
+        $this->assertSame('', $pos->facturaRecienteNumero);
+        $this->assertSame('salon', $pos->modoVista);
+    }
+
+    /**
+     * TEST 15: Concordancia de Totales Fiscales (IVA e IGTF) entre POS Restaurante y ServicioFacturación.
+     */
+    public function test_concordancia_totales_fiscales_restaurante_con_iva_e_igtf(): void
+    {
+        // Verificar que un producto gravado al 16% calcule el total fiscal correcto
+        // Ejemplo real del usuario: Base 501.87 Bs. -> IVA 16% (80.29 Bs.) -> Total Factura con IGTF = 582.16 Bs.
+        $baseImponible = 501.87;
+        $alicuotaIva = 16.0;
+        $montoIvaEsperado = round(($baseImponible * $alicuotaIva) / 100, 2);
+        $totalEsperado = round($baseImponible + $montoIvaEsperado, 2);
+
+        $this->assertEquals(80.30, $montoIvaEsperado, 'El IVA del 16% sobre 501.87 Bs. redondea a 80.30 Bs.');
+        $this->assertEquals(582.17, $totalEsperado, 'El total con IVA redondea a 582.17 Bs.');
+
+        // Si la factura SENIAT arrojó 582.16 Bs. y el pago fue 501.87 Bs., la diferencia era de 80.29 Bs. (IVA no cobrado)
+        $this->assertEquals(80.29, round(582.16 - 501.87, 2));
+
+        // Verificar lógica en PosRestaurante: los pagos registrados deben cubrir el total fiscal con IVA
+        $pos = new PosRestaurante();
+        $pos->pagosRegistrados[] = [
+            'metodo_pago_id' => 1,
+            'nombre_metodo' => 'Efectivo Bs.',
+            'moneda_id' => 1,
+            'simbolo_moneda' => 'Bs.',
+            'codigo_moneda' => 'VES',
+            'tasa_cambio_pago' => 1.0,
+            'monto_en_moneda' => 582.16,
+            'monto_equivalente_base' => 582.16,
+            'referencia_operacion' => null,
+            'banco_origen' => null,
+            'es_divisa' => false,
+        ];
+
+        $this->assertSame(582.16, $pos->totalPagadoBase);
+
+        // Verificar que la propiedad empresa esté disponible como computed y mediante __get
+        $this->assertInstanceOf(\App\Models\Empresa::class, $pos->empresa);
+        $this->assertInstanceOf(\App\Models\Empresa::class, $pos->__get('empresa'));
+
+        // TEST CASO REAL USUARIO: Pago mixto Bolívares + Dólares sobre plato con precio comanda ($9.00)
+        // 2 platos a $9.00 = $18.00 * tasa 45.50 = 819.00 Bs. + 16% IVA (131.04 Bs.) = 950.04 Bs.
+        $posMixto = new PosRestaurante();
+        $posMixto->pagosRegistrados[] = [
+            'metodo_pago_id' => 1,
+            'metodo_codigo' => 'EFECTIVO_BS',
+            'nombre_metodo' => 'Efectivo Bs.',
+            'moneda_id' => 1,
+            'simbolo_moneda' => 'Bs.',
+            'codigo_moneda' => 'VES',
+            'tasa_cambio_pago' => 1.0,
+            'monto_en_moneda' => 500.00,
+            'monto_equivalente_base' => 500.00,
+            'es_divisa' => false,
+        ];
+        $posMixto->pagosRegistrados[] = [
+            'metodo_pago_id' => 2,
+            'metodo_codigo' => 'DIVISAS_USD',
+            'nombre_metodo' => 'Divisas USD',
+            'moneda_id' => 2,
+            'simbolo_moneda' => '$',
+            'codigo_moneda' => 'USD',
+            'tasa_cambio_pago' => 45.50,
+            'monto_en_moneda' => 9.89,
+            'monto_equivalente_base' => 450.04,
+            'es_divisa' => true,
+        ];
+
+        $this->assertEquals(950.04, $posMixto->totalPagadoBase, 'El pago mixto debe sumar exactamente 950.04 Bs.');
+    }
 }

@@ -15,11 +15,14 @@ use App\Models\MetodoPago;
 use App\Models\Moneda;
 use App\Models\MovimientoCaja;
 use App\Models\Producto;
+use App\Models\ProductoLote;
 use App\Models\ProductoPresentacion;
+use App\Models\ProductoSerial;
 use App\Models\TasaCambio;
 use App\Models\TicketEnEspera;
 use App\Models\Usuario;
 use App\Models\Vendedor;
+use App\Services\KardexInventarioService;
 use App\Services\ServicioFacturacion;
 use App\Services\ServicioTasaCambioApi;
 use Carbon\Carbon;
@@ -33,6 +36,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 class PuntoVenta extends Component
@@ -51,7 +55,7 @@ class PuntoVenta extends Component
     public string $idempotenciaToken = '';
 
     public string $busqueda = '';
-    public float $descuentoPorcentaje = 0;
+    public int|float|string|null $descuentoPorcentaje = 0;
 
     // Carrito de Compras
     public array $carrito = [];
@@ -60,7 +64,7 @@ class PuntoVenta extends Component
     public bool $mostrarModalCobro = false;
     public array $pagosRegistrados = [];
     public ?int $metodoPagoId = null;
-    public float $montoPagoIngresado = 0;
+    public int|float|string|null $montoPagoIngresado = 0;
     public string $referenciaPago = '';
     public string $bancoOrigen = '';
     public string $metodoCambio = 'EFECTIVO_BS'; // EFECTIVO_BS, EFECTIVO_USD, PAGO_MOVIL
@@ -79,7 +83,7 @@ class PuntoVenta extends Component
     // Movimientos de Caja Menor (Sangría y Avance con PIN de Supervisor - F10)
     public bool $mostrarModalMovimientoCaja = false;
     public string $tipoMovimientoCaja = 'SANGRIA'; // SANGRIA, AVANCE
-    public float $montoMovimientoCaja = 0.00;
+    public int|float|string|null $montoMovimientoCaja = 0.00;
     public string $monedaMovimientoCaja = 'VES'; // VES, USD
     public string $motivoMovimientoCaja = '';
     public string $pinSupervisorMovimiento = '';
@@ -88,12 +92,12 @@ class PuntoVenta extends Component
     public bool $mostrarModalArqueoCaja = false;
     public string $pestanaArqueo = 'cierre'; // 'cierre', 'apertura', 'estado', 'historial'
     public bool $modoArqueoCiego = true;
-    public float $montoInicialBs = 0.00;
-    public float $montoInicialUsd = 0.00;
-    public float $conteoFisicoEfectivoBs = 0.00;
-    public float $conteoFisicoEfectivoUsd = 0.00;
-    public float $conteoPuntoVentaBs = 0.00;
-    public float $conteoPagoMovilBs = 0.00;
+    public int|float|string|null $montoInicialBs = 0.00;
+    public int|float|string|null $montoInicialUsd = 0.00;
+    public int|float|string|null $conteoFisicoEfectivoBs = 0.00;
+    public int|float|string|null $conteoFisicoEfectivoUsd = 0.00;
+    public int|float|string|null $conteoPuntoVentaBs = 0.00;
+    public int|float|string|null $conteoPagoMovilBs = 0.00;
     public string $observacionesArqueo = '';
     #[Locked]
     public ?int $arqueoSeleccionadoId = null;
@@ -296,6 +300,10 @@ class PuntoVenta extends Component
             $subtotal = round($precioBase * $cant, 2);
             $iva = round(($subtotal * $alicuota) / 100, 2);
 
+            $loteSugerido = $this->obtenerLoteSugeridoFEFO($producto->id);
+            $lotesDisponibles = $this->obtenerLotesProducto($producto->id);
+            $serialesDisponibles = $this->obtenerSerialesProducto($producto->id);
+
             $this->carrito[] = [
                 'producto_id' => $producto->id,
                 'codigo' => $producto->codigo_interno,
@@ -312,6 +320,12 @@ class PuntoVenta extends Component
                 'monto_iva' => $iva,
                 'total' => $subtotal + $iva,
                 'stock_disponible' => $stockDisponible,
+                'maneja_lotes' => !empty($lotesDisponibles),
+                'numero_lote' => $loteSugerido?->numero_lote ?? null,
+                'lotes_disponibles' => $lotesDisponibles,
+                'maneja_seriales' => !empty($serialesDisponibles),
+                'serial_imei' => null,
+                'seriales_disponibles' => $serialesDisponibles,
             ];
             $itemsCargados++;
         }
@@ -366,6 +380,7 @@ class PuntoVenta extends Component
                 'presentaciones:id,producto_id,nombre,codigo_barras,unidades_por_paquete,precio_venta_sugerido,activo',
                 'componentesCombo:id,producto_combo_id,producto_componente_id,cantidad',
                 'componentesCombo.componente:id,nombre,codigo_interno',
+                'componentesCombo.componente.existencias:id,producto_id,deposito_id,cantidad_disponible',
             ])
             ->select([
                 'id', 'codigo_barras', 'codigo_interno', 'nombre', 
@@ -374,12 +389,12 @@ class PuntoVenta extends Component
             ])
             ->where('activo', true)
             ->where(function ($q) {
-                $q->where('nombre', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo_barras', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo_interno', 'like', '%' . $this->busqueda . '%')
+                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_barras', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_interno', '%' . $this->busqueda . '%', caseSensitive: false)
                   ->orWhereHas('presentaciones', function ($qp) {
-                      $qp->where('codigo_barras', 'like', '%' . $this->busqueda . '%')
-                         ->orWhere('nombre', 'like', '%' . $this->busqueda . '%');
+                      $qp->whereLike('codigo_barras', '%' . $this->busqueda . '%', caseSensitive: false)
+                         ->orWhereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false);
                   });
             })
             ->take(12)
@@ -439,6 +454,15 @@ class PuntoVenta extends Component
      */
     public function cambiarSucursal(int $nuevoDepositoId): void
     {
+        $usuario = Auth::user();
+        if ($usuario && !$usuario->esSuperAdmin() && !$usuario->tieneRol('Administrador') && !$usuario->tienePermiso('sucursales.cambiar') && !$usuario->tienePermiso('sistema.configurar')) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'No posee autorización para cambiar de sucursal o tienda de atención.',
+            ]);
+            return;
+        }
+
         $deposito = Deposito::find($nuevoDepositoId);
         if ($deposito && $deposito->activo) {
             $this->depositoId = $deposito->id;
@@ -567,6 +591,10 @@ class PuntoVenta extends Component
             $subtotal = round($precioBase * 1, 2);
             $iva = round(($subtotal * $alicuota) / 100, 2);
 
+            $loteSugerido = $this->obtenerLoteSugeridoFEFO($producto->id);
+            $lotesDisponibles = $this->obtenerLotesProducto($producto->id);
+            $serialesDisponibles = $this->obtenerSerialesProducto($producto->id);
+
             $this->carrito[] = [
                 'producto_id' => $producto->id,
                 'producto_presentacion_id' => null,
@@ -587,6 +615,12 @@ class PuntoVenta extends Component
                 'monto_iva' => $iva,
                 'total' => $subtotal + $iva,
                 'stock_disponible' => $stockDisponible,
+                'maneja_lotes' => !empty($lotesDisponibles),
+                'numero_lote' => $loteSugerido?->numero_lote ?? null,
+                'lotes_disponibles' => $lotesDisponibles,
+                'maneja_seriales' => !empty($serialesDisponibles),
+                'serial_imei' => null,
+                'seriales_disponibles' => $serialesDisponibles,
             ];
         }
 
@@ -777,6 +811,10 @@ class PuntoVenta extends Component
             $subtotal = round($precioBase * $cantidad, 2);
             $iva = round(($subtotal * $alicuota) / 100, 2);
 
+            $loteSugerido = $this->obtenerLoteSugeridoFEFO($producto->id);
+            $lotesDisponibles = $this->obtenerLotesProducto($producto->id);
+            $serialesDisponibles = $this->obtenerSerialesProducto($producto->id);
+
             $this->carrito[] = [
                 'producto_id' => $producto->id,
                 'codigo' => $producto->codigo_interno,
@@ -793,6 +831,12 @@ class PuntoVenta extends Component
                 'monto_iva' => $iva,
                 'total' => $subtotal + $iva,
                 'stock_disponible' => $stockDisponible,
+                'maneja_lotes' => !empty($lotesDisponibles),
+                'numero_lote' => $loteSugerido?->numero_lote ?? null,
+                'lotes_disponibles' => $lotesDisponibles,
+                'maneja_seriales' => !empty($serialesDisponibles),
+                'serial_imei' => null,
+                'seriales_disponibles' => $serialesDisponibles,
             ];
         }
     }
@@ -818,7 +862,7 @@ class PuntoVenta extends Component
 
             $prod = Producto::where('activo', true)
                 ->where(function ($q) use ($codigoProd) {
-                    $q->where('codigo_interno', 'like', "%{$codigoProd}")
+                    $q->whereLike('codigo_interno', "%{$codigoProd}", caseSensitive: false)
                       ->orWhere('id', (int) $codigoProd);
                 })->first();
 
@@ -941,10 +985,24 @@ class PuntoVenta extends Component
         $this->recalcularLinea($index);
     }
 
+    public function limpiarCacheTotales(): void
+    {
+        unset(
+            $this->totales,
+            $this->totalPagadoBase,
+            $this->totalPagadoRef,
+            $this->restantePorPagarBase,
+            $this->restantePorPagarRef,
+            $this->cambioBase,
+            $this->cambioRef
+        );
+    }
+
     public function eliminarItem(int $index): void
     {
         unset($this->carrito[$index]);
         $this->carrito = array_values($this->carrito);
+        $this->limpiarCacheTotales();
     }
 
     public function vaciarCarrito(): void
@@ -952,6 +1010,174 @@ class PuntoVenta extends Component
         $this->carrito = [];
         $this->pagosRegistrados = [];
         $this->descuentoPorcentaje = 0;
+        $this->limpiarCacheTotales();
+    }
+
+    /**
+     * Solicita autorización de supervisor si el usuario no tiene permisos de modificar ventas
+     */
+    public function solicitarVaciarCarrito(): void
+    {
+        $usuario = Auth::user();
+        $esSupervisor = $usuario && ($usuario->esSuperAdmin() || $usuario->tieneRol('Administrador') || $usuario->tienePermiso('ventas.modificar'));
+
+        if ($esSupervisor || empty($this->carrito)) {
+            $this->vaciarCarrito();
+            return;
+        }
+
+        $this->solicitarAutorizacionSupervisor(
+            accion: 'VACIAR_CARRITO',
+            motivo: 'Vaciar ticket/carrito activo con ' . count($this->carrito) . ' ítems en caja',
+            parametros: [],
+            titulo: 'Autorización Requerida para Anular Ticket en POS'
+        );
+    }
+
+    /**
+     * Despacha el evento al componente modal desacoplado de supervisor
+     */
+    public function solicitarAutorizacionSupervisor(
+        string $accion,
+        string $motivo,
+        array $parametros = [],
+        string $titulo = 'Autorización de Supervisor'
+    ): void {
+        $this->dispatch(
+            'solicitar-autorizacion-supervisor',
+            accion: $accion,
+            motivo: $motivo,
+            eventoExito: 'autorizacionSupervisorConcedidaPos',
+            parametrosCallback: array_merge($parametros, ['accion_origen' => $accion]),
+            titulo: $titulo
+        );
+    }
+
+    /**
+     * Callback tras aprobación positiva del modal de supervisor
+     */
+    #[On('autorizacionSupervisorConcedidaPos')]
+    public function autorizacionSupervisorConcedidaPos(array $datos): void
+    {
+        $accion = $datos['accion'] ?? $datos['accion_origen'] ?? '';
+
+        if ($accion === 'VACIAR_CARRITO' || $accion === 'ANULAR_TICKET') {
+            $this->vaciarCarrito();
+            $this->dispatch('alerta', [
+                'tipo' => 'success',
+                'mensaje' => 'Ticket anulado/vaciado mediante autorización de supervisor (' . ($datos['supervisor_nombre'] ?? 'Supervisor') . ').',
+            ]);
+        } elseif ($accion === 'DESCUENTO_ESPECIAL') {
+            $porcentaje = (float) ($datos['porcentaje'] ?? 0);
+            $this->descuentoPorcentaje = $porcentaje;
+            $this->limpiarCacheTotales();
+            $this->dispatch('alerta', [
+                'tipo' => 'success',
+                'mensaje' => "Descuento del {$porcentaje}% aplicado con autorización de " . ($datos['supervisor_nombre'] ?? 'Supervisor') . '.',
+            ]);
+        } elseif ($accion === 'ELIMINAR_ITEM') {
+            $index = (int) ($datos['index'] ?? -1);
+            if (isset($this->carrito[$index])) {
+                $this->eliminarItem($index);
+                $this->dispatch('alerta', [
+                    'tipo' => 'success',
+                    'mensaje' => 'Ítem eliminado con autorización de supervisor.',
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Asignar lote a un ítem del carrito
+     */
+    public function asignarLoteItem(int $index, string $numeroLote): void
+    {
+        if (isset($this->carrito[$index])) {
+            $this->carrito[$index]['numero_lote'] = trim($numeroLote);
+        }
+    }
+
+    /**
+     * Asignar serial/IMEI a un ítem del carrito
+     */
+    public function asignarSerialItem(int $index, string $serialImei): void
+    {
+        if (isset($this->carrito[$index])) {
+            $this->carrito[$index]['serial_imei'] = trim($serialImei);
+        }
+    }
+
+    /**
+     * Sugerir lote FEFO (First Expired, First Out) para un producto en el depósito activo
+     */
+    public function obtenerLoteSugeridoFEFO(int $productoId): ?ProductoLote
+    {
+        if (!Schema::hasTable('producto_lotes')) {
+            return null;
+        }
+
+        return ProductoLote::where('producto_id', $productoId)
+            ->where('deposito_id', $this->depositoId)
+            ->fefo()
+            ->first();
+    }
+
+    /**
+     * Obtener los lotes disponibles para un producto en el depósito activo
+     */
+    public function obtenerLotesProducto(int $productoId): array
+    {
+        if (!Schema::hasTable('producto_lotes')) {
+            return [];
+        }
+
+        return ProductoLote::where('producto_id', $productoId)
+            ->where('deposito_id', $this->depositoId)
+            ->fefo()
+            ->get(['id', 'numero_lote', 'fecha_vencimiento', 'cantidad_disponible'])
+            ->toArray();
+    }
+
+    /**
+     * Obtener los seriales disponibles para un producto en el depósito activo
+     */
+    public function obtenerSerialesProducto(int $productoId): array
+    {
+        if (!Schema::hasTable('producto_seriales')) {
+            return [];
+        }
+
+        return ProductoSerial::where('producto_id', $productoId)
+            ->where('estado', 'DISPONIBLE')
+            ->when($this->depositoId, fn($q) => $q->where(fn($sub) => $sub->where('deposito_id', $this->depositoId)->orWhereNull('deposito_id')))
+            ->orderBy('serial_imei', 'asc')
+            ->pluck('serial_imei')
+            ->toArray();
+    }
+
+    /**
+     * Procesar salida directa de lote respetando FEFO
+     */
+    public function despacharLoteFEFO(int $productoId, float $cantidad, ?string $numeroLote = null): void
+    {
+        app(KardexInventarioService::class)->procesarSalidaLoteFEFO(
+            $productoId,
+            $this->depositoId,
+            $cantidad,
+            $numeroLote
+        );
+    }
+
+    /**
+     * Marcar serial facturado
+     */
+    public function marcarSerialFacturado(int $productoId, string $serialImei, ?int $facturaId = null): void
+    {
+        app(KardexInventarioService::class)->marcarSerialFacturado(
+            $productoId,
+            $serialImei,
+            $facturaId
+        );
     }
 
     private function recalcularLinea(int $index): void
@@ -960,6 +1186,7 @@ class PuntoVenta extends Component
         $item['subtotal'] = round($item['precio_unitario_base'] * $item['cantidad'], 2);
         $item['monto_iva'] = round(($item['subtotal'] * $item['alicuota_iva']) / 100, 2);
         $item['total'] = $item['subtotal'] + $item['monto_iva'];
+        $this->limpiarCacheTotales();
     }
 
     /**
@@ -1037,6 +1264,7 @@ class PuntoVenta extends Component
         }
 
         $this->pagosRegistrados = [];
+        $this->limpiarCacheTotales();
 
         // Por defecto seleccionar primer método disponible y sugerir el monto adecuado
         $primerMetodo = MetodoPago::with('moneda')->where('activo', true)->first();
@@ -1139,6 +1367,11 @@ class PuntoVenta extends Component
         $tasaPago = $this->tasaPagoActual;
         $montoEquivalenteBase = round($montoIngresado * $tasaPago, 2);
 
+        // Si el monto ingresado está dentro del margen de microdiferencia de redondeo respecto al restante, sincronizar exacto
+        if (abs($this->restantePorPagarBase - $montoEquivalenteBase) <= 0.05 && $this->restantePorPagarBase > 0) {
+            $montoEquivalenteBase = $this->restantePorPagarBase;
+        }
+
         $this->pagosRegistrados[] = [
             'metodo_pago_id' => $metodo->id,
             'nombre_metodo' => $metodo->nombre,
@@ -1157,6 +1390,8 @@ class PuntoVenta extends Component
         $this->referenciaPago = '';
         $this->bancoOrigen = '';
 
+        $this->limpiarCacheTotales();
+
         // Sugerir el restante por pagar en la moneda seleccionada
         $this->seleccionarMetodo($this->metodoPagoId);
     }
@@ -1165,6 +1400,7 @@ class PuntoVenta extends Component
     {
         unset($this->pagosRegistrados[$index]);
         $this->pagosRegistrados = array_values($this->pagosRegistrados);
+        $this->limpiarCacheTotales();
         $this->seleccionarMetodo($this->metodoPagoId);
     }
 
@@ -1218,6 +1454,33 @@ class PuntoVenta extends Component
             return;
         }
 
+        // Si no se agregaron pagos divididos, autogenerar con el método seleccionado
+        if (empty($this->pagosRegistrados)) {
+            $metodo = $this->metodoPagoId ? MetodoPago::with('moneda')->find($this->metodoPagoId) : MetodoPago::with('moneda')->where('activo', true)->first();
+            $tasaCambio = (float) $this->tasaCambio > 0 ? (float) $this->tasaCambio : 1.0;
+            $esDiv = ($metodo?->moneda && ($metodo->moneda->es_referencia || $metodo->moneda->codigo === 'USD'));
+            $monId = $metodo?->moneda_id ?? ($esDiv ? (Moneda::where('es_referencia', true)->first()?->id ?? 2) : (Moneda::where('es_moneda_base', true)->first()?->id ?? 1));
+            $totalObjetivoBase = (float) ($this->totales['gran_total_base'] ?? $this->totales['total_base']);
+            $totalObjetivoRef = ($tasaCambio > 0) ? round($totalObjetivoBase / $tasaCambio, 2) : 0.0;
+
+            $this->pagosRegistrados[] = [
+                'metodo_pago_id' => $metodo?->id ?? 1,
+                'metodo_codigo' => $metodo?->codigo ?? 'EFECTIVO_BS',
+                'nombre_metodo' => $metodo?->nombre ?? 'Efectivo Bs.',
+                'moneda_id' => $monId,
+                'simbolo_moneda' => $esDiv ? '$' : 'Bs.',
+                'codigo_moneda' => $esDiv ? 'USD' : 'VES',
+                'tasa_cambio_pago' => $esDiv ? $tasaCambio : 1.0,
+                'monto_en_moneda' => $esDiv ? $totalObjetivoRef : $totalObjetivoBase,
+                'monto_equivalente_base' => $totalObjetivoBase,
+                'referencia_operacion' => $this->referenciaPago,
+                'banco_origen' => $this->bancoOrigen,
+                'es_credito' => $metodo?->codigo === 'CREDITO',
+                'es_divisa' => $esDiv,
+            ];
+            $this->limpiarCacheTotales();
+        }
+
         if ($this->restantePorPagarBase > 0.05) {
             $this->dispatch('alerta', [
                 'tipo' => 'error',
@@ -1229,9 +1492,10 @@ class PuntoVenta extends Component
         try {
             $monedaBase = Moneda::where('es_moneda_base', true)->firstOrFail();
 
-            // Calibrar pagos si hubo exceso (vuelto/cambio entregado al cliente en efectivo)
+            // Calibrar pagos considerando el total real de la factura con IGTF
             $pagosAjustados = $this->pagosRegistrados;
-            $exceso = round($this->totalPagadoBase - $this->totales['total_base'], 2);
+            $totalObjetivoConIgtf = (float) ($this->totales['gran_total_base'] ?? $this->totales['total_base']);
+            $exceso = round($this->totalPagadoBase - $totalObjetivoConIgtf, 2);
 
             if ($exceso > 0) {
                 for ($i = count($pagosAjustados) - 1; $i >= 0 && $exceso > 0; $i--) {
@@ -1246,6 +1510,13 @@ class PuntoVenta extends Component
                     }
                 }
                 $pagosAjustados = array_values(array_filter($pagosAjustados, fn($p) => $p['monto_equivalente_base'] > 0));
+            } else {
+                // Si existe una microdiferencia de redondeo (hasta 0.25 Bs., ej. 0.10 Bs.), calibrar en el último pago
+                $diferenciaFaltante = round($totalObjetivoConIgtf - array_sum(array_column($pagosAjustados, 'monto_equivalente_base')), 2);
+                if ($diferenciaFaltante > 0 && $diferenciaFaltante <= 0.25 && !empty($pagosAjustados)) {
+                    $ultimoIdx = count($pagosAjustados) - 1;
+                    $pagosAjustados[$ultimoIdx]['monto_equivalente_base'] = round($pagosAjustados[$ultimoIdx]['monto_equivalente_base'] + $diferenciaFaltante, 2);
+                }
             }
 
             $montoRecibidoBase = $this->totalPagadoBase;
@@ -1258,7 +1529,7 @@ class PuntoVenta extends Component
                 'deposito_id' => $this->depositoId,
                 'caja_id' => $this->cajaId,
                 'vendedor_id' => $this->vendedorId,
-                'usuario_id' => auth()->id() ?? 1,
+                'usuario_id' => $usuario->id,
                 'moneda_id' => $monedaBase->id,
                 'tasa_cambio' => $this->tasaCambio,
                 'items' => $this->carrito,
@@ -1338,6 +1609,29 @@ class PuntoVenta extends Component
     }
 
     /**
+     * Fallback defensivo para evitar PropertyNotFoundException en Livewire
+     * en caso de que una propiedad sea desreferenciada durante la hidratación de formulario
+     */
+    public function __get($property)
+    {
+        if (in_array($property, [
+            'conteoFisicoEfectivoBs',
+            'conteoFisicoEfectivoUsd',
+            'conteoPuntoVentaBs',
+            'conteoPagoMovilBs',
+            'montoInicialBs',
+            'montoInicialUsd',
+            'montoMovimientoCaja',
+            'montoPagoIngresado',
+            'descuentoPorcentaje',
+        ], true)) {
+            return $this->{$property} ?? 0.00;
+        }
+
+        return parent::__get($property);
+    }
+
+    /**
      * =========================================================================
      * MÓDULO DE VERIFICADOR / CONSULTA RÁPIDA DE PRECIOS (PRICE CHECKER)
      * Permite consultar precios y existencias sin modificar la factura actual
@@ -1382,9 +1676,9 @@ class PuntoVenta extends Component
         return Producto::with(['unidadMedida', 'categoria', 'existencias.deposito'])
             ->where('activo', true)
             ->where(function ($q) use ($termino) {
-                $q->where('nombre', 'like', '%' . $termino . '%')
-                  ->orWhere('codigo_barras', 'like', '%' . $termino . '%')
-                  ->orWhere('codigo_interno', 'like', '%' . $termino . '%');
+                $q->whereLike('nombre', '%' . $termino . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_barras', '%' . $termino . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_interno', '%' . $termino . '%', caseSensitive: false);
             })
             ->take(12)
             ->get();
@@ -1433,13 +1727,13 @@ class PuntoVenta extends Component
 
         return Cliente::where('activo', true)
             ->where(function ($q) use ($termino, $soloDigitos) {
-                $q->where('nombre_razon_social', 'like', "%{$termino}%")
-                  ->orWhere('numero_documento', 'like', "%{$termino}%");
+                $q->whereLike('nombre_razon_social', "%{$termino}%", caseSensitive: false)
+                  ->orWhereLike('numero_documento', "%{$termino}%", caseSensitive: false);
                 if (!empty($soloDigitos)) {
-                    $q->orWhere('numero_documento', 'like', "%{$soloDigitos}%");
+                    $q->orWhereLike('numero_documento', "%{$soloDigitos}%", caseSensitive: false);
                 }
-                $q->orWhere('telefono', 'like', "%{$termino}%")
-                  ->orWhere('email', 'like', "%{$termino}%");
+                $q->orWhereLike('telefono', "%{$termino}%", caseSensitive: false)
+                  ->orWhereLike('email', "%{$termino}%", caseSensitive: false);
             })
             ->limit(8)
             ->get();
@@ -1486,7 +1780,7 @@ class PuntoVenta extends Component
         // Buscar por coincidencia exacta o por dígitos
         $soloDigitos = preg_replace('/[^0-9]/', '', $cedulaLimpia);
         $cliente = Cliente::where('numero_documento', $cedulaLimpia)
-            ->orWhere('numero_documento', 'like', "%{$soloDigitos}%")
+            ->orWhereLike('numero_documento', "%{$soloDigitos}%", caseSensitive: false)
             ->first();
 
         if ($cliente) {
@@ -1851,7 +2145,15 @@ class PuntoVenta extends Component
         ]);
 
         $cajaId = $this->cajaId ?? 1;
-        $usuarioId = auth()->id() ?? 1;
+        $usuario = Auth::user();
+        if (!$usuario) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'Sesión no válida o expirada. Debe iniciar sesión nuevamente.',
+            ]);
+            return;
+        }
+        $usuarioId = $usuario->id;
 
         $arqueo = ArqueoCaja::abrirCaja(
             $cajaId,
@@ -1995,12 +2297,21 @@ class PuntoVenta extends Component
         }
 
         $codigoTicket = 'TCK-' . date('dHis');
+        $usuario = Auth::user();
+        if (!$usuario) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'Sesión expirada. Debe iniciar sesión nuevamente.',
+            ]);
+            return;
+        }
+
         $cliente = Cliente::find($this->clienteId);
 
         \App\Models\TicketEnEspera::create([
             'codigo_ticket' => $codigoTicket,
             'caja_id' => $this->cajaId ?? 1,
-            'usuario_id' => auth()->id() ?? 1,
+            'usuario_id' => $usuario->id,
             'cliente_id' => $this->clienteId,
             'cliente_nombre' => $cliente?->nombre_razon_social ?? 'Cliente Mostrador',
             'contenido_carrito' => $this->carrito,
@@ -2113,10 +2424,19 @@ class PuntoVenta extends Component
             return;
         }
 
+        $usuario = Auth::user();
+        if (!$usuario) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => 'Sesión expirada. Debe iniciar sesión nuevamente.',
+            ]);
+            return;
+        }
+
         $comprobante = 'MOV-CJ-' . date('YmdHis');
         \App\Models\MovimientoCaja::create([
             'caja_id' => $this->cajaId ?? 1,
-            'usuario_id' => auth()->id() ?? 1,
+            'usuario_id' => $usuario->id,
             'supervisor_id' => $supervisor->id,
             'tipo' => $this->tipoMovimientoCaja,
             'moneda_codigo' => $this->monedaMovimientoCaja,
@@ -2178,15 +2498,19 @@ class PuntoVenta extends Component
             // Tolerante
         }
 
-        // Optimización N+1 y memoria: Solo cargar el cliente seleccionado y los 25 principales para el dropdown
+        // Optimización N+1 y memoria: Cargar los 30 principales clientes activos y asegurar el cliente seleccionado
         $clientes = Cliente::select(['id', 'nombre_razon_social', 'numero_documento', 'tipo_documento', 'telefono', 'email', 'direccion', 'activo'])
             ->where('activo', true)
-            ->where(function ($q) {
-                $q->where('id', $this->clienteId)
-                  ->orWhere('id', '<=', 25);
-            })
             ->orderBy('nombre_razon_social')
+            ->limit(30)
             ->get();
+
+        if ($this->clienteId && !$clientes->contains('id', $this->clienteId)) {
+            $clienteSel = Cliente::select(['id', 'nombre_razon_social', 'numero_documento', 'tipo_documento', 'telefono', 'email', 'direccion', 'activo'])->find($this->clienteId);
+            if ($clienteSel) {
+                $clientes->push($clienteSel);
+            }
+        }
 
         $depositoActual = Deposito::select(['id', 'nombre', 'codigo', 'es_principal', 'es_sucursal', 'activo'])->find($this->depositoId) 
             ?? Deposito::select(['id', 'nombre', 'codigo', 'es_principal', 'es_sucursal', 'activo'])->where('es_principal', true)->first() 
@@ -2197,6 +2521,7 @@ class PuntoVenta extends Component
         $categorias = Categoria::select(['id', 'nombre', 'activo'])->where('activo', true)->orderBy('nombre')->get();
 
         return view('livewire.punto-venta', [
+            'empresaDatos' => $this->empresa,
             'clientes' => $clientes,
             'depositos' => $sucursales,
             'depositoActual' => $depositoActual,

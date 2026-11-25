@@ -112,27 +112,30 @@ class GestionProveedores extends Component
             'activo' => $this->activo,
         ];
 
-        if ($this->proveedorIdEdicion) {
-            $proveedor = Proveedor::findOrFail($this->proveedorIdEdicion);
-            $proveedor->update($datos);
-            $accion = 'ACTUALIZAR_PROVEEDOR';
-            $mensaje = "Proveedor {$proveedor->nombre_razon_social} actualizado exitosamente.";
-        } else {
-            $proveedor = Proveedor::create($datos);
-            $accion = 'CREAR_PROVEEDOR';
-            $mensaje = "Proveedor {$proveedor->nombre_razon_social} registrado exitosamente.";
-        }
+        $mensaje = '';
+        DB::transaction(function () use ($datos, &$mensaje) {
+            if ($this->proveedorIdEdicion) {
+                $proveedor = Proveedor::lockForUpdate()->findOrFail($this->proveedorIdEdicion);
+                $proveedor->update($datos);
+                $accion = 'ACTUALIZAR_PROVEEDOR';
+                $mensaje = "Proveedor {$proveedor->nombre_razon_social} actualizado exitosamente.";
+            } else {
+                $proveedor = Proveedor::create($datos);
+                $accion = 'CREAR_PROVEEDOR';
+                $mensaje = "Proveedor {$proveedor->nombre_razon_social} registrado exitosamente.";
+            }
 
-        BitacoraAuditoria::create([
-            'usuario_id' => Auth::id(),
-            'modulo' => 'PROVEEDORES',
-            'accion' => $accion,
-            'tabla' => 'proveedores',
-            'registro_id' => $proveedor->id,
-            'datos_nuevos' => $datos,
-            'direccion_ip' => request()->ip() ?? '127.0.0.1',
-            'agente_usuario' => request()->userAgent() ?? 'CLI/System',
-        ]);
+            BitacoraAuditoria::create([
+                'usuario_id' => Auth::id(),
+                'modulo' => 'PROVEEDORES',
+                'accion' => $accion,
+                'tabla' => 'proveedores',
+                'registro_id' => $proveedor->id,
+                'datos_nuevos' => $datos,
+                'direccion_ip' => request()->ip() ?? '127.0.0.1',
+                'agente_usuario' => request()->userAgent() ?? 'CLI/System',
+            ]);
+        });
 
         $this->mostrarModal = false;
         $this->dispatch('alerta', ['tipo' => 'success', 'mensaje' => $mensaje]);
@@ -163,9 +166,9 @@ class GestionProveedores extends Component
         if (trim($this->busqueda) !== '') {
             $term = '%' . trim($this->busqueda) . '%';
             $query->where(function ($q) use ($term) {
-                $q->where('nombre_razon_social', 'like', $term)
-                  ->orWhere('numero_documento', 'like', $term)
-                  ->orWhere('contacto_nombre', 'like', $term);
+                $q->whereLike('nombre_razon_social', $term, caseSensitive: false)
+                  ->orWhereLike('numero_documento', $term, caseSensitive: false)
+                  ->orWhereLike('contacto_nombre', $term, caseSensitive: false);
             });
         }
 

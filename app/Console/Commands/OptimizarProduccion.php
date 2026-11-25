@@ -6,23 +6,32 @@ use Illuminate\Console\Command;
 
 class OptimizarProduccion extends Command
 {
-    protected $signature = 'erp:optimizar';
-    protected $description = 'Limpia y optimiza la configuración, rutas y vistas para máximo rendimiento en producción';
+    protected $signature = 'erp:optimizar {--clear : Limpia las cachés en lugar de compilarlas}';
+    protected $description = 'Compila o limpia las cachés de configuración, rutas y vistas para máximo rendimiento en producción';
 
     public function handle(): int
     {
-        $this->info("Iniciando optimización del entorno de producción ERP...");
+        if ($this->option('clear') || app()->environment('testing')) {
+            $this->info("Limpiando cachés del entorno ERP...");
+            $this->call('config:clear');
+            $this->call('route:clear');
+            $this->call('view:clear');
+            $this->info("✓ Cachés de configuración, rutas y vistas limpiadas exitosamente.");
+            return self::SUCCESS;
+        }
 
-        $this->call('config:clear');
-        $this->info("✓ Caché de configuración limpiada.");
+        $this->info("Compilando y optimizando cachés para el entorno de producción...");
 
-        $this->call('route:clear');
-        $this->info("✓ Caché de rutas limpiada.");
+        $this->call('config:cache');
+        $this->info("✓ Caché de configuración compilada.");
 
-        $this->call('view:clear');
-        $this->info("✓ Caché de vistas Blade limpiada.");
+        $this->call('route:cache');
+        $this->info("✓ Caché de rutas compilada.");
 
-        $this->info("¡Entorno de producción optimizado y refrescado exitosamente!");
+        $this->call('view:cache');
+        $this->info("✓ Caché de vistas Blade compilada.");
+
+        $this->info("¡Entorno de producción optimizado y precompilado exitosamente!");
         return self::SUCCESS;
     }
 }

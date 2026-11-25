@@ -38,6 +38,20 @@ class EmpresaYAuditoriaTest extends TestCase
         $this->assertContains('modulo', $parametros);
         $this->assertContains('accion', $parametros);
         $this->assertContains('tabla', $parametros);
+        $this->assertContains('registroId', $parametros);
+        $this->assertContains('descripcion', $parametros);
+
+        // Verificar que registroId y descripcion aceptan tipos flexibles (mixed) para evitar TypeErrors
+        $refRegistroId = $metodoRegistrar->getParameters()[3];
+        $refDescripcion = $metodoRegistrar->getParameters()[4];
+        $this->assertTrue(
+            !$refRegistroId->hasType() || $refRegistroId->getType()->getName() === 'mixed',
+            'registroId debe aceptar tipos flexibles'
+        );
+        $this->assertTrue(
+            !$refDescripcion->hasType() || $refDescripcion->getType()->getName() === 'mixed',
+            'descripcion debe aceptar tipos flexibles'
+        );
     }
 
     /**

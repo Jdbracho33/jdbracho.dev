@@ -89,15 +89,6 @@ class GestionSucursales extends Component
             $this->redirectRoute('pos', navigate: true);
             return;
         }
-
-        // Asegurar columnas y relaciones defensivas
-        try {
-            Deposito::asegurarColumnasSucursal();
-            Usuario::asegurarColumnaDepositoId();
-            Caja::asegurarTablaExiste();
-        } catch (\Throwable $e) {
-            Log::warning('Error en mount de GestionSucursales: ' . $e->getMessage());
-        }
     }
 
     public function updatingBusqueda(): void
@@ -132,12 +123,14 @@ class GestionSucursales extends Component
 
         try {
             BitacoraAuditoria::registrar(
-                'SUCURSALES',
-                'SELECCION_ACTIVA',
-                'depositos',
-                $sucursal->id,
-                ['sucursal_anterior_id' => $usuario->deposito_id],
-                ['sucursal_nueva_id' => $sucursal->id, 'nombre' => $sucursal->nombre]
+                modulo: 'SUCURSALES',
+                accion: 'SELECCION_ACTIVA',
+                tabla: 'depositos',
+                registroId: $sucursal->id,
+                descripcion: "Sucursal activa cambiada a {$sucursal->nombre}",
+                datosAnteriores: ['sucursal_anterior_id' => $usuario->deposito_id],
+                datosNuevos: ['sucursal_nueva_id' => $sucursal->id, 'nombre' => $sucursal->nombre],
+                usuarioId: $usuario->id
             );
         } catch (\Throwable $e) {
             Log::warning('Error registrando auditoría en seleccionarComoMiSucursal: ' . $e->getMessage());
@@ -209,44 +202,48 @@ class GestionSucursales extends Component
 
         $this->validate();
 
-        $datosAnteriores = null;
-        if ($this->sucursalIdEdicion) {
-            $sucursal = Deposito::findOrFail($this->sucursalIdEdicion);
-            $datosAnteriores = $sucursal->toArray();
-        } else {
-            $sucursal = new Deposito();
-        }
+        $sucursal = null;
+        DB::transaction(function () use (&$sucursal) {
+            $datosAnteriores = null;
+            if ($this->sucursalIdEdicion) {
+                $sucursal = Deposito::lockForUpdate()->findOrFail($this->sucursalIdEdicion);
+                $datosAnteriores = $sucursal->toArray();
+            } else {
+                $sucursal = new Deposito();
+            }
 
-        // Si se marca como principal, las demás sucursales dejan de serlo
-        if ($this->es_principal) {
-            Deposito::when($this->sucursalIdEdicion, function ($q) {
-                $q->where('id', '!=', $this->sucursalIdEdicion);
-            })->update(['es_principal' => false]);
-        }
+            // Si se marca como principal, las demás sucursales dejan de serlo
+            if ($this->es_principal) {
+                Deposito::when($this->sucursalIdEdicion, function ($q) {
+                    $q->where('id', '!=', $this->sucursalIdEdicion);
+                })->update(['es_principal' => false]);
+            }
 
-        $sucursal->codigo = strtoupper(trim($this->codigo));
-        $sucursal->nombre = trim($this->nombre);
-        $sucursal->ubicacion = trim($this->ubicacion);
-        $sucursal->telefono = trim($this->telefono);
-        $sucursal->direccion = trim($this->direccion);
-        $sucursal->ciudad = trim($this->ciudad);
-        $sucursal->es_principal = $this->es_principal;
-        $sucursal->es_sucursal = $this->es_sucursal;
-        $sucursal->activo = $this->activo;
-        $sucursal->save();
+            $sucursal->codigo = strtoupper(trim($this->codigo));
+            $sucursal->nombre = trim($this->nombre);
+            $sucursal->ubicacion = trim($this->ubicacion);
+            $sucursal->telefono = trim($this->telefono);
+            $sucursal->direccion = trim($this->direccion);
+            $sucursal->ciudad = trim($this->ciudad);
+            $sucursal->es_principal = $this->es_principal;
+            $sucursal->es_sucursal = $this->es_sucursal;
+            $sucursal->activo = $this->activo;
+            $sucursal->save();
 
-        try {
-            BitacoraAuditoria::registrar(
-                'SUCURSALES',
-                $this->sucursalIdEdicion ? 'EDITAR_SUCURSAL' : 'CREAR_SUCURSAL',
-                'depositos',
-                $sucursal->id,
-                $datosAnteriores,
-                $sucursal->toArray()
-            );
-        } catch (\Throwable $e) {
-            Log::warning('Error registrando auditoría en guardarSucursal: ' . $e->getMessage());
-        }
+            try {
+                BitacoraAuditoria::registrar(
+                    modulo: 'SUCURSALES',
+                    accion: $this->sucursalIdEdicion ? 'EDITAR_SUCURSAL' : 'CREAR_SUCURSAL',
+                    tabla: 'depositos',
+                    registroId: $sucursal->id,
+                    descripcion: $this->sucursalIdEdicion ? "Edición de sucursal {$sucursal->nombre}" : "Creación de sucursal {$sucursal->nombre}",
+                    datosAnteriores: $datosAnteriores,
+                    datosNuevos: $sucursal->toArray()
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Error registrando auditoría en guardarSucursal: ' . $e->getMessage());
+            }
+        });
 
         $this->mostrarModal = false;
         $this->mensajeExito = $this->sucursalIdEdicion
@@ -326,9 +323,6 @@ class GestionSucursales extends Component
 
     public function render()
     {
-        Deposito::asegurarColumnasSucursal();
-        Usuario::asegurarColumnaDepositoId();
-
         $usuario = Auth::user();
         $sucursalUsuarioId = $usuario ? $usuario->obtenerSucursalActualId() : 1;
 
@@ -343,12 +337,12 @@ class GestionSucursales extends Component
             ->when($this->busqueda, function ($query) {
                 $b = '%' . trim($this->busqueda) . '%';
                 $query->where(function ($sub) use ($b) {
-                    $sub->where('codigo', 'like', $b)
-                        ->orWhere('nombre', 'like', $b)
-                        ->orWhere('ciudad', 'like', $b)
-                        ->orWhere('direccion', 'like', $b)
-                        ->orWhere('ubicacion', 'like', $b)
-                        ->orWhere('telefono', 'like', $b);
+                    $sub->whereLike('codigo', $b, caseSensitive: false)
+                        ->orWhereLike('nombre', $b, caseSensitive: false)
+                        ->orWhereLike('ciudad', $b, caseSensitive: false)
+                        ->orWhereLike('direccion', $b, caseSensitive: false)
+                        ->orWhereLike('ubicacion', $b, caseSensitive: false)
+                        ->orWhereLike('telefono', $b, caseSensitive: false);
                 });
             })
             // ORDEN ESTRICTO: Sucursal del usuario SIEMPRE primero (0), luego las demás (1)

@@ -96,6 +96,19 @@ class ServicioContable
                 'referencia' => "Pasivo Proveedor {$compra->proveedor->nombre_razon_social}",
             ];
 
+            // Ajuste defensivo de microdiferencias de centavos por redondeo para garantizar Debe === Haber
+            $diffCompra = round($totalHaber - $totalDebe, 2);
+            if (abs($diffCompra) > 0.0001 && abs($diffCompra) <= 0.05) {
+                $totalDebe = round($totalDebe + $diffCompra, 2);
+                foreach ($detalles as &$det) {
+                    if ($det['cuenta_id'] === $cuentaInv->id) {
+                        $det['debito'] = round($det['debito'] + $diffCompra, 2);
+                        break;
+                    }
+                }
+                unset($det);
+            }
+
             $this->contabilidadAutomatica->validarPartidaDoble($totalDebe, $totalHaber);
 
             $correlativoAsiento = CorrelativoFiscal::obtenerSiguienteCorrelativo('ASIENTO_DIARIO');

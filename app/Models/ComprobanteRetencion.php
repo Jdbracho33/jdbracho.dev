@@ -121,6 +121,8 @@ class ComprobanteRetencion extends Model
                     $table->timestamps();
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error en asegurarTablaExiste de ComprobanteRetencion: ' . $e->getMessage());
+        }
     }
 }

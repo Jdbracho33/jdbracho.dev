@@ -57,7 +57,7 @@
             </div>
         </header>
 
-        <main class="p-6 max-w-7xl mx-auto w-full space-y-6">
+        <main class="p-6 space-y-6">
             
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 

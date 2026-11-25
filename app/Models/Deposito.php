@@ -96,12 +96,32 @@ class Deposito extends Model
         $query->where('activo', true);
     }
 
+    private static ?Collection $sucursalesActivasCache = null;
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            self::limpiarCacheSucursales();
+        });
+        static::deleted(function () {
+            self::limpiarCacheSucursales();
+        });
+    }
+
+    public static function limpiarCacheSucursales(): void
+    {
+        self::$sucursalesActivasCache = null;
+    }
+
     /**
-     * Obtener todas las sucursales y tiendas activas
+     * Obtener todas las sucursales y tiendas activas (con memoización en memoria de petición)
      */
     public static function sucursalesActivas(): Collection
     {
-        return static::where('activo', true)->orderBy('es_principal', 'desc')->orderBy('nombre')->get();
+        return self::$sucursalesActivasCache ??= static::where('activo', true)
+            ->orderBy('es_principal', 'desc')
+            ->orderBy('nombre')
+            ->get();
     }
 
     /**

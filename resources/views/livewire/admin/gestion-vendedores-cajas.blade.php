@@ -1,4 +1,34 @@
-<div class="h-screen flex bg-slate-950 font-sans text-slate-100 overflow-hidden">
+<div class="h-screen flex bg-slate-950 font-sans text-slate-100 overflow-hidden"
+     x-data="{
+        notificacion: null,
+        tipoNotificacion: 'info',
+        mostrarAlerta(mensaje, tipo = 'info') {
+            this.notificacion = mensaje;
+            this.tipoNotificacion = tipo;
+            setTimeout(() => { this.notificacion = null }, 3500);
+        }
+     }"
+     @alerta.window="mostrarAlerta($event.detail.mensaje, $event.detail.tipo)">
+
+    <!-- Notificación Toast Flotante -->
+    <div x-show="notificacion" 
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 transform translate-y-2"
+         x-transition:enter-end="opacity-100 transform translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         class="fixed top-5 right-5 z-50 max-w-md px-5 py-3 rounded-xl shadow-2xl text-white font-medium flex items-center space-x-3 border"
+         :class="{
+            'bg-emerald-600 border-emerald-500': tipoNotificacion === 'success',
+            'bg-rose-600 border-rose-500': tipoNotificacion === 'error',
+            'bg-amber-500 border-amber-400': tipoNotificacion === 'warning',
+            'bg-blue-600 border-blue-500': tipoNotificacion === 'info'
+         }"
+         style="display: none;">
+        <span class="text-lg">⚡</span>
+        <span x-text="notificacion"></span>
+    </div>
 
     <!-- Barra Lateral de Navegación ERP -->
     <x-barra-lateral moduloActivo="vendedores_cajas" />

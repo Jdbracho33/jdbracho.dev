@@ -85,4 +85,14 @@ class DetalleFactura extends Model
     {
         return $this->belongsTo(UnidadMedida::class, 'unidad_medida_id');
     }
+
+    public function getNombreProductoAttribute(): string
+    {
+        return $this->producto?->nombre ?? 'Plato / Producto';
+    }
+
+    public function getObservacionesAttribute(): ?string
+    {
+        return $this->attributes['observaciones'] ?? null;
+    }
 }

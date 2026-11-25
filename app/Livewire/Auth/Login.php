@@ -27,10 +27,10 @@ class Login extends Component
     public function mount(): void
     {
         if (Auth::check()) {
-            if (Auth::user()->esSuperAdmin() || Auth::user()->tieneRol('Administrador')) {
+            if (Auth::user()->esSuperAdmin()) {
                 $this->redirectRoute('admin.carpetas', navigate: true);
             } else {
-                $this->redirectRoute('pos', navigate: true);
+                $this->redirectRoute('admin.dashboard', navigate: true);
             }
         }
     }
@@ -61,6 +61,10 @@ class Login extends Component
                 break;
             case 'almacen':
                 $this->email = 'almacen@empresa.com';
+                $this->password = '12345678';
+                break;
+            case 'mesonero':
+                $this->email = 'mesonero@empresa.com';
                 $this->password = '12345678';
                 break;
         }
@@ -112,10 +116,10 @@ class Login extends Component
                 'agente_usuario' => request()->userAgent(),
             ]);
 
-            if (Auth::user()->esSuperAdmin() || Auth::user()->tieneRol('Administrador')) {
+            if (Auth::user()->esSuperAdmin()) {
                 $this->redirectIntended(route('admin.carpetas'), navigate: true);
             } else {
-                $this->redirectIntended(route('pos'), navigate: true);
+                $this->redirectIntended(route('admin.dashboard'), navigate: true);
             }
             return;
         }

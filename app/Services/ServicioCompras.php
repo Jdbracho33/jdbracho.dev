@@ -13,6 +13,8 @@ use App\Models\DetalleMovimientoInventario;
 use App\Models\InventarioDeposito;
 use App\Models\MovimientoInventario;
 use App\Models\Producto;
+use App\Models\ProductoLote;
+use App\Models\ProductoSerial;
 use App\Models\Proveedor;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -162,6 +164,39 @@ class ServicioCompras
                 // Incrementar inventario en depósito
                 $stockDeposito = InventarioDeposito::obtenerOCrear($producto->id, $depositoId);
                 $stockDeposito->increment('cantidad_disponible', $cant);
+
+                // Soporte para Lotes FEFO en Compras
+                if (!empty($item['numero_lote']) && Schema::hasTable('producto_lotes')) {
+                    ProductoLote::create([
+                        'producto_id' => $producto->id,
+                        'deposito_id' => $depositoId,
+                        'numero_lote' => trim($item['numero_lote']),
+                        'fecha_fabricacion' => $item['fecha_fabricacion'] ?? now()->toDateString(),
+                        'fecha_vencimiento' => $item['fecha_vencimiento'] ?? now()->addYear()->toDateString(),
+                        'cantidad_inicial' => $cant,
+                        'cantidad_disponible' => $cant,
+                        'costo_unitario' => $costoRef,
+                        'estado' => 'ACTIVO',
+                    ]);
+                }
+
+                // Soporte para Seriales / IMEI en Compras
+                if (!empty($item['seriales']) && Schema::hasTable('producto_seriales')) {
+                    $listaSeriales = is_array($item['seriales']) ? $item['seriales'] : explode(',', (string) $item['seriales']);
+                    foreach ($listaSeriales as $s) {
+                        $serialLimpio = trim($s);
+                        if (!empty($serialLimpio)) {
+                            ProductoSerial::firstOrCreate([
+                                'producto_id' => $producto->id,
+                                'serial_imei' => $serialLimpio,
+                            ], [
+                                'deposito_id' => $depositoId,
+                                'estado' => 'DISPONIBLE',
+                                'fecha_ingreso' => now(),
+                            ]);
+                        }
+                    }
+                }
 
                 // Registrar en detalle del movimiento de inventario
                 DetalleMovimientoInventario::create([

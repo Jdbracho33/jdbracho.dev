@@ -116,6 +116,9 @@ class GestionCompras extends Component
                     'cantidad' => 1.0,
                     'precio_unitario' => (float) ($primerProducto?->costo_promedio ?? 10.0),
                     'alicuota_iva' => 16.0,
+                    'numero_lote' => '',
+                    'fecha_vencimiento' => '',
+                    'seriales' => '',
                 ],
             ];
         }
@@ -129,6 +132,9 @@ class GestionCompras extends Component
             'cantidad' => 1.0,
             'precio_unitario' => (float) ($primerProducto?->costo_promedio ?? 10.0),
             'alicuota_iva' => 16.0,
+            'numero_lote' => '',
+            'fecha_vencimiento' => '',
+            'seriales' => '',
         ];
     }
 
@@ -298,10 +304,10 @@ class GestionCompras extends Component
         if (trim($this->busqueda) !== '') {
             $term = '%' . trim($this->busqueda) . '%';
             $queryCompras->where(function ($q) use ($term) {
-                $q->where('numero_factura_proveedor', 'like', $term)
-                  ->orWhere('numero_control_proveedor', 'like', $term)
+                $q->whereLike('numero_factura_proveedor', $term, caseSensitive: false)
+                  ->orWhereLike('numero_control_proveedor', $term, caseSensitive: false)
                   ->orWhereHas('proveedor', function ($qp) use ($term) {
-                      $qp->where('nombre_razon_social', 'like', $term);
+                      $qp->whereLike('nombre_razon_social', $term, caseSensitive: false);
                   });
             });
         }

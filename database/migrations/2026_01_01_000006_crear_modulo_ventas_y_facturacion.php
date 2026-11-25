@@ -16,7 +16,7 @@ return new class extends Migration
             $table->id();
             $table->string('numero_factura', 40)->unique()->index();
             $table->string('numero_control_fiscal', 50)->nullable()->unique()->index(); // Requisito fiscal estilo Saint/A2
-            $table->enum('tipo_documento', ['FACTURA', 'NOTA_ENTREGA', 'NOTA_CREDITO', 'NOTA_DEBITO'])->default('FACTURA');
+            $table->string('tipo_documento', 30)->default('FACTURA');
             $table->foreignId('factura_origen_id')->nullable()->constrained('facturas')->nullOnDelete();
             $table->foreignId('cliente_id')->constrained('clientes');
             $table->foreignId('deposito_id')->constrained('depositos');
@@ -40,7 +40,7 @@ return new class extends Migration
             $table->decimal('total_neto_moneda_base', 18, 2)->default(0);
             $table->decimal('total_neto_moneda_referencia', 18, 2)->default(0);
             
-            $table->enum('estado', ['PAGADA', 'PENDIENTE', 'PARCIAL', 'ANULADA'])->default('PAGADA');
+            $table->string('estado', 30)->default('PAGADA');
             $table->string('motivo_anulacion', 255)->nullable();
             $table->foreignId('comprobante_diario_id')->nullable()->constrained('comprobantes_diario')->nullOnDelete();
             $table->foreignId('usuario_id')->constrained('usuarios');
@@ -90,7 +90,7 @@ return new class extends Migration
             $table->decimal('monto_restante', 18, 2);
             $table->date('fecha_emision');
             $table->date('fecha_vencimiento')->index();
-            $table->enum('estado', ['PENDIENTE', 'PARCIAL', 'PAGADA', 'VENCIDA'])->default('PENDIENTE');
+            $table->string('estado', 30)->default('PENDIENTE');
             $table->timestamps();
         });
 

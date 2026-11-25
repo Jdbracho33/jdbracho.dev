@@ -90,7 +90,7 @@
     </header>
 
     <!-- Contenido Principal -->
-    <main class="flex-1 p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+    <main class="flex-1 p-6 space-y-6">
         
         <!-- BARRA DE SELECCIÓN DE ROL Y USUARIOS ASIGNADOS -->
         <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">

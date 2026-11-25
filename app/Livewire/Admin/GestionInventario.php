@@ -29,6 +29,7 @@ class GestionInventario extends Component
     // Propiedades para Kárdex Cronológico
     public ?int $kardexProductoId = null;
     public ?int $kardexDepositoId = null;
+    public string $busquedaProductoKardex = '';
     public string $kardexFechaInicio = '';
     public string $kardexFechaFin = '';
 
@@ -41,6 +42,7 @@ class GestionInventario extends Component
     public bool $mostrarModalMovimiento = false;
     public string $tipoMovimiento = 'ENTRADA'; // ENTRADA, SALIDA, TRASLADO, AJUSTE
     public ?int $productoIdMovimiento = null;
+    public string $busquedaProductoMovimiento = '';
     public float $cantidadMovimiento = 1.0;
     public int $depositoDestinoId = 2;
     public string $motivoMovimiento = 'Ajuste manual de inventario';
@@ -51,6 +53,7 @@ class GestionInventario extends Component
     public ?int $productoStockId = null;
     public ?string $productoStockNombre = '';
     public ?string $productoStockCodigo = '';
+    #[Locked]
     public ?string $productoStockUnidad = 'UND';
     public int $depositoStockId = 1;
     public float $stockActualExistente = 0.0;
@@ -517,15 +520,59 @@ class GestionInventario extends Component
 
         if (trim($this->busqueda) !== '') {
             $query->whereHas('producto', function ($q) {
-                $q->where('nombre', 'like', '%' . $this->busqueda . '%')
-                  ->orWhere('codigo_interno', 'like', '%' . $this->busqueda . '%');
+                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
+                  ->orWhereLike('codigo_interno', '%' . $this->busqueda . '%', caseSensitive: false);
             });
+        }
+
+        // Búsqueda reactiva acotada para Kárdex
+        $queryKardex = Producto::select(['id', 'nombre', 'codigo_interno', 'codigo_barras', 'activo'])
+            ->where('activo', true);
+
+        if (trim($this->busquedaProductoKardex) !== '') {
+            $termK = trim($this->busquedaProductoKardex);
+            $queryKardex->where(function ($sub) use ($termK) {
+                $sub->whereLike('nombre', '%' . $termK . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_interno', '%' . $termK . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_barras', '%' . $termK . '%', caseSensitive: false);
+            });
+        }
+
+        $productosKardex = $queryKardex->orderBy('nombre')->limit(50)->get();
+        if ($this->kardexProductoId && !$productosKardex->contains('id', (int) $this->kardexProductoId)) {
+            $pExtra = Producto::select(['id', 'nombre', 'codigo_interno', 'codigo_barras', 'activo'])->find($this->kardexProductoId);
+            if ($pExtra) {
+                $productosKardex->push($pExtra);
+            }
+        }
+
+        // Búsqueda reactiva acotada para Traslados y Movimientos
+        $queryMov = Producto::select(['id', 'nombre', 'codigo_interno', 'codigo_barras', 'activo'])
+            ->where('activo', true);
+
+        if (trim($this->busquedaProductoMovimiento) !== '') {
+            $termM = trim($this->busquedaProductoMovimiento);
+            $queryMov->where(function ($sub) use ($termM) {
+                $sub->whereLike('nombre', '%' . $termM . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_interno', '%' . $termM . '%', caseSensitive: false)
+                    ->orWhereLike('codigo_barras', '%' . $termM . '%', caseSensitive: false);
+            });
+        }
+
+        $productosMovimiento = $queryMov->orderBy('nombre')->limit(50)->get();
+        if ($this->productoIdMovimiento && !$productosMovimiento->contains('id', (int) $this->productoIdMovimiento)) {
+            $pExtra = Producto::select(['id', 'nombre', 'codigo_interno', 'codigo_barras', 'activo'])->find($this->productoIdMovimiento);
+            if ($pExtra) {
+                $productosMovimiento->push($pExtra);
+            }
         }
 
         return view('livewire.admin.gestion-inventario', [
             'existencias' => $query->paginate(10),
             'depositos' => Deposito::select(['id', 'nombre', 'codigo', 'es_principal', 'activo'])->where('activo', true)->orderBy('nombre')->get(),
-            'todosProductos' => Producto::select(['id', 'nombre', 'codigo_interno', 'codigo_barras', 'activo'])->where('activo', true)->orderBy('nombre')->get(),
+            'todosProductos' => $productosKardex,
+            'productosKardex' => $productosKardex,
+            'productosMovimiento' => $productosMovimiento,
             'ultimosMovimientos' => MovimientoInventario::select([
                     'id', 'correlativo', 'tipo_movimiento', 'tipo_movimiento_id', 
                     'deposito_id', 'producto_id', 'deposito_origen_id', 'deposito_destino_id', 

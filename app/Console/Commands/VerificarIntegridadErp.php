@@ -192,7 +192,9 @@ class VerificarIntegridadErp extends Command
             } else {
                 $this->line("    - Métricas de tablas preparadas.");
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::debug('Error al verificar métricas de BD en VerificarIntegridadErp: ' . $e->getMessage());
+        }
 
         $this->line("");
         $this->info("---------------------------------------------------------------");

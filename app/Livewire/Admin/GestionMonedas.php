@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\BitacoraAuditoria;
 use App\Models\ConfiguracionSistema;
+use App\Models\CuentaBancaria;
 use App\Models\MetodoPago;
 use App\Models\Moneda;
 use App\Models\PagoFactura;
@@ -28,14 +29,23 @@ class GestionMonedas extends Component
     public string $fuente = 'Banco Central / Oficial';
     public string $fechaTasa = '';
 
-    // Modo de Gestión de Tasa (Manual vs API Automática)
+    // Moneda activa seleccionada para gestión cambiaria (USD, EUR, COP, etc.)
+    public string $codigoMonedaSeleccionada = 'USD';
+
+    // Modo de Gestión de Tasa (Manual vs API Automática con Link)
     public string $modoTasa = 'manual'; // 'manual' | 'api'
+    public string $urlApiTasa = 'https://ve.dolarapi.com/v1/dolares/oficial';
     public bool $autoActualizarTasa = false;
     public ?string $ultimaSincronizacion = null;
     public bool $consultandoApi = false;
     public ?float $tasaSugeridaApi = null;
     public ?string $fechaSugeridaApi = null;
     public ?string $fuenteSugeridaApi = null;
+
+    // Directorio de APIs Monetarias en Venezuela
+    public bool $mostrarModalDirectorioApis = false;
+    public string $busquedaApi = '';
+    public string $filtroMonedaApi = 'TODAS';
 
     // Modal Crear / Editar Método de Pago
     public bool $mostrarModalMetodo = false;
@@ -55,6 +65,18 @@ class GestionMonedas extends Component
     public string $nuevaMonedaNombre = '';
     public string $nuevaMonedaSimbolo = '';
     public float $nuevaMonedaTasaInicial = 1.0;
+
+    // Modal Crear / Editar Cuenta Bancaria (Tesorería)
+    public bool $mostrarModalCuentaBancaria = false;
+    #[Locked]
+    public ?int $cuentaBancariaIdEdicion = null;
+    public string $cbBancoNombre = '';
+    public string $cbNumeroCuenta = '';
+    public string $cbTipoCuenta = 'CORRIENTE'; // CORRIENTE, AHORRO, INTERNACIONAL
+    public ?int $cbMonedaId = null;
+    public float $cbSaldoActual = 0.00;
+    public string $cbCuentaContableCodigo = '';
+    public bool $cbActiva = true;
 
     public function mount(): void
     {
@@ -107,7 +129,6 @@ class GestionMonedas extends Component
         $this->modoTasa = in_array($nuevoModo, ['manual', 'api']) ? $nuevoModo : 'manual';
 
         try {
-            ConfiguracionSistema::asegurarColumnasTasa();
             $config = ConfiguracionSistema::obtener();
             $config->modo_tasa_cambio = $this->modoTasa;
             $config->save();
@@ -134,7 +155,6 @@ class GestionMonedas extends Component
         $this->autoActualizarTasa = !$this->autoActualizarTasa;
 
         try {
-            ConfiguracionSistema::asegurarColumnasTasa();
             $config = ConfiguracionSistema::obtener();
             $config->auto_actualizar_tasa = $this->autoActualizarTasa;
             $config->save();
@@ -148,6 +168,48 @@ class GestionMonedas extends Component
         } catch (\Throwable $e) {
             Log::warning('Error en toggleAutoActualizar: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Cambiar la moneda activa para ajustar su tasa cambiaria (USD, EUR, COP, etc.).
+     */
+    public function seleccionarMonedaGestion(string $codigo): void
+    {
+        $codigoLimpio = strtoupper(trim($codigo));
+        $this->codigoMonedaSeleccionada = $codigoLimpio;
+
+        // Cargar la tasa vigente actual para esta moneda
+        $this->nuevaTasa = TasaCambio::obtenerTasaOficial($codigoLimpio, 'VES');
+
+        // Buscar última fuente registrada para esta moneda
+        $monedaOrigen = Moneda::where('codigo', $codigoLimpio)->first();
+        if ($monedaOrigen) {
+            $ultimaTasa = TasaCambio::where('moneda_origen_id', $monedaOrigen->id)
+                ->where('activa', true)
+                ->orderByDesc('fecha')
+                ->orderByDesc('id')
+                ->first();
+            if ($ultimaTasa) {
+                $this->fuente = $ultimaTasa->fuente ?: 'Mercado / Oficial';
+            }
+        }
+
+        // Sugerir URL de API monetaria según la divisa
+        $this->urlApiTasa = match ($codigoLimpio) {
+            'EUR' => 'https://ve.dolarapi.com/v1/euros/oficial',
+            'COP' => 'https://ve.dolarapi.com/v1/dolares/oficial',
+            default => 'https://ve.dolarapi.com/v1/dolares/oficial',
+        };
+
+        // Resetear preview anterior
+        $this->tasaSugeridaApi = null;
+        $this->fechaSugeridaApi = null;
+        $this->fuenteSugeridaApi = null;
+
+        $this->dispatch('alerta', [
+            'tipo' => 'info',
+            'mensaje' => "Moneda activa para configuración cambiaria: {$codigoLimpio}. Tasa actual: {$this->nuevaTasa} Bs.",
+        ]);
     }
 
     /**
@@ -180,6 +242,106 @@ class GestionMonedas extends Component
             $this->dispatch('alerta', [
                 'tipo' => 'error',
                 'mensaje' => $resultado['mensaje'] ?? 'No se pudo contactar con la API del BCV.',
+            ]);
+        }
+    }
+
+    /**
+     * Consultar en tiempo real el enlace / URL de la API proporcionado por el usuario
+     * para obtener el monto de cotización de la moneda seleccionada (Dólar, Euro, Peso, etc.).
+     */
+    public function consultarLinkApi(): void
+    {
+        $this->validate([
+            'urlApiTasa' => 'required|url',
+        ], [
+            'urlApiTasa.required' => 'Debe ingresar el enlace directo o URL de la API del monto.',
+            'urlApiTasa.url' => 'El enlace debe ser una URL válida (ej. https://ve.dolarapi.com/v1/dolares/oficial).',
+        ]);
+
+        $this->consultandoApi = true;
+
+        $resultado = ServicioTasaCambioApi::consultarTasaPorUrl($this->urlApiTasa, $this->codigoMonedaSeleccionada);
+
+        $this->consultandoApi = false;
+
+        if ($resultado['exito'] && !empty($resultado['tasa'])) {
+            $this->tasaSugeridaApi = (float) $resultado['tasa'];
+            $this->fechaSugeridaApi = $resultado['fecha_actualizacion'] ?? $resultado['fecha'];
+            $this->fuenteSugeridaApi = $resultado['fuente'];
+
+            // Pre-rellenar los campos de la tasa
+            $this->nuevaTasa = (float) $resultado['tasa'];
+            $this->fuente = $resultado['fuente'];
+            $this->fechaTasa = $resultado['fecha'];
+
+            $this->dispatch('alerta', [
+                'tipo' => 'success',
+                'mensaje' => "Monto recibido de la API: {$this->nuevaTasa} Bs. por 1 {$this->codigoMonedaSeleccionada}.",
+            ]);
+        } else {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => $resultado['mensaje'] ?? 'No fue posible extraer el monto desde el enlace de la API.',
+            ]);
+        }
+    }
+
+    /**
+     * Sincronizar y aplicar directamente el monto extraído del link de la API en la base de datos.
+     */
+    public function sincronizarMontoDesdeLinkApi(): void
+    {
+        $this->verificarPermisoModificar();
+
+        $this->validate([
+            'urlApiTasa' => 'required|url',
+        ], [
+            'urlApiTasa.required' => 'Debe ingresar el enlace directo de la API.',
+            'urlApiTasa.url' => 'Ingrese una URL válida de la API.',
+        ]);
+
+        $this->consultandoApi = true;
+
+        $resultado = ServicioTasaCambioApi::consultarTasaPorUrl($this->urlApiTasa, $this->codigoMonedaSeleccionada);
+
+        $this->consultandoApi = false;
+
+        if (!$resultado['exito'] || empty($resultado['tasa'])) {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => $resultado['mensaje'] ?? 'Error al consultar el link de la API.',
+            ]);
+            return;
+        }
+
+        $monto = (float) $resultado['tasa'];
+        $fuente = $resultado['fuente'] . ' (Vía API URL)';
+        $fecha = $resultado['fecha'];
+
+        $sinc = ServicioTasaCambioApi::sincronizarTasaPorMoneda(
+            $this->codigoMonedaSeleccionada,
+            $monto,
+            $fuente,
+            $fecha,
+            Auth::id(),
+            'API_URL'
+        );
+
+        if ($sinc['exito']) {
+            $this->nuevaTasa = $monto;
+            $this->fuente = $fuente;
+            $this->fechaTasa = $fecha;
+            $this->ultimaSincronizacion = now()->format('d/m/Y h:i A');
+
+            $this->dispatch('alerta', [
+                'tipo' => 'success',
+                'mensaje' => "Tasa de {$this->codigoMonedaSeleccionada} sincronizada exitosamente: 1 {$this->codigoMonedaSeleccionada} = {$monto} Bs.",
+            ]);
+        } else {
+            $this->dispatch('alerta', [
+                'tipo' => 'error',
+                'mensaje' => $sinc['mensaje'] ?? 'Error al guardar la tasa.',
             ]);
         }
     }
@@ -241,6 +403,11 @@ class GestionMonedas extends Component
                 Auth::id()
             );
 
+            $this->codigoMonedaSeleccionada = 'EUR';
+            $this->nuevaTasa = (float) $resultado['tasa'];
+            $this->fuente = $resultado['fuente'];
+            $this->fechaTasa = $resultado['fecha'];
+
             $this->dispatch('alerta', [
                 'tipo' => 'success',
                 'mensaje' => "Tasa del Euro BCV actualizada a: {$resultado['tasa']} Bs.",
@@ -253,6 +420,47 @@ class GestionMonedas extends Component
         }
     }
 
+    /**
+     * Abrir modal con la lista de APIs monetarias en Venezuela.
+     */
+    public function abrirDirectorioApis(): void
+    {
+        $this->mostrarModalDirectorioApis = true;
+    }
+
+    /**
+     * Cerrar modal del directorio de APIs.
+     */
+    public function cerrarDirectorioApis(): void
+    {
+        $this->mostrarModalDirectorioApis = false;
+    }
+
+    /**
+     * Seleccionar una API del directorio de APIs de Venezuela para aplicarla al configurador.
+     */
+    public function seleccionarApiDelDirectorio(string $url, string $moneda = 'USD'): void
+    {
+        $this->urlApiTasa = $url;
+        $monedaLimpia = strtoupper(trim($moneda));
+
+        // Si la moneda existe en el sistema, seleccionarla
+        if (Moneda::where('codigo', $monedaLimpia)->exists()) {
+            $this->codigoMonedaSeleccionada = $monedaLimpia;
+            $this->nuevaTasa = TasaCambio::obtenerTasaOficial($monedaLimpia, 'VES');
+        }
+
+        // Activar modo API y cerrar modal
+        $this->modoTasa = 'api';
+        $this->mostrarModalDirectorioApis = false;
+
+        // Consultar de inmediato para previsualizar el monto
+        $this->consultarLinkApi();
+    }
+
+    /**
+     * Guardar la tasa ingresada de forma manual para la moneda seleccionada.
+     */
     public function actualizarTasa(): void
     {
         $this->verificarPermisoModificar();
@@ -262,13 +470,14 @@ class GestionMonedas extends Component
         ]);
 
         $fechaVigencia = $this->fechaTasa ?: now()->toDateString();
+        $codigoMoneda = $this->codigoMonedaSeleccionada ?: 'USD';
 
         // Registrar la nueva tasa en el historial continuo
         $tasa = TasaCambio::actualizarTasaOficial(
             (float) $this->nuevaTasa,
             $this->fuente,
             $fechaVigencia,
-            'USD',
+            $codigoMoneda,
             'VES',
             Auth::id()
         );
@@ -276,13 +485,15 @@ class GestionMonedas extends Component
         BitacoraAuditoria::create([
             'usuario_id' => Auth::id(),
             'modulo' => 'MULTIMONEDA',
-            'accion' => 'ACTUALIZAR_TASA',
+            'accion' => 'ACTUALIZAR_TASA_MANUAL',
             'tabla' => 'tasas_cambio',
             'registro_id' => $tasa->id,
             'datos_nuevos' => [
+                'moneda' => $codigoMoneda,
                 'tasa' => $this->nuevaTasa,
                 'fuente' => $this->fuente,
                 'fecha' => $this->fechaTasa,
+                'modo' => 'MANUAL',
             ],
             'direccion_ip' => request()->ip(),
             'agente_usuario' => request()->userAgent(),
@@ -290,7 +501,7 @@ class GestionMonedas extends Component
 
         $this->dispatch('alerta', [
             'tipo' => 'success',
-            'mensaje' => "Tasa oficial actualizada a: {$this->nuevaTasa} Bs. por 1 USD.",
+            'mensaje' => "Tasa oficial de {$codigoMoneda} actualizada manualmente a: {$this->nuevaTasa} Bs.",
         ]);
     }
 
@@ -519,11 +730,164 @@ class GestionMonedas extends Component
         ]);
     }
 
+    // --- MÉTODOS PARA CUENTAS BANCARIAS Y TESORERÍA ---
+
+    protected function verificarModuloBancosActivo(): void
+    {
+        if (!\App\Models\ConfiguracionSistema::moduloHabilitado('bancos')) {
+            abort(403, 'El módulo de bancos y tesorería no está habilitado en su licencia actual.');
+        }
+    }
+
+    public function abrirModalCrearCuentaBancaria(): void
+    {
+        $this->verificarModuloBancosActivo();
+        $this->verificarPermisoModificar();
+        $this->cuentaBancariaIdEdicion = null;
+        $this->cbBancoNombre = '';
+        $this->cbNumeroCuenta = '';
+        $this->cbTipoCuenta = 'CORRIENTE';
+        $monedaBase = Moneda::where('es_moneda_base', true)->first();
+        $this->cbMonedaId = $monedaBase ? $monedaBase->id : Moneda::first()?->id;
+        $this->cbSaldoActual = 0.00;
+        $this->cbCuentaContableCodigo = '1.1.01.02.001';
+        $this->cbActiva = true;
+        $this->mostrarModalCuentaBancaria = true;
+    }
+
+    public function abrirModalEditarCuentaBancaria(int $id): void
+    {
+        $this->verificarModuloBancosActivo();
+        $this->verificarPermisoModificar();
+        $cuenta = CuentaBancaria::findOrFail($id);
+        $this->cuentaBancariaIdEdicion = $cuenta->id;
+        $this->cbBancoNombre = $cuenta->banco_nombre;
+        $this->cbNumeroCuenta = $cuenta->numero_cuenta;
+        $this->cbTipoCuenta = $cuenta->tipo_cuenta ?? 'CORRIENTE';
+        $this->cbMonedaId = $cuenta->moneda_id;
+        $this->cbSaldoActual = (float) $cuenta->saldo_actual;
+        $this->cbCuentaContableCodigo = $cuenta->cuenta_contable_codigo ?? '';
+        $this->cbActiva = (bool) $cuenta->activa;
+        $this->mostrarModalCuentaBancaria = true;
+    }
+
+    public function cerrarModalCuentaBancaria(): void
+    {
+        $this->mostrarModalCuentaBancaria = false;
+        $this->cuentaBancariaIdEdicion = null;
+    }
+
+    public function guardarCuentaBancaria(): void
+    {
+        $this->verificarModuloBancosActivo();
+        $this->verificarPermisoModificar();
+
+        $rules = [
+            'cbBancoNombre' => 'required|string|min:2|max:100',
+            'cbNumeroCuenta' => 'required|string|max:50',
+            'cbTipoCuenta' => 'required|string|in:CORRIENTE,AHORRO,INTERNACIONAL',
+            'cbMonedaId' => 'required|exists:monedas,id',
+            'cbSaldoActual' => 'nullable|numeric',
+            'cbCuentaContableCodigo' => 'nullable|string|max:40',
+        ];
+
+        $this->validate($rules);
+
+        if ($this->cuentaBancariaIdEdicion) {
+            $cuenta = CuentaBancaria::findOrFail($this->cuentaBancariaIdEdicion);
+            $cuenta->update([
+                'banco_nombre' => trim($this->cbBancoNombre),
+                'numero_cuenta' => trim($this->cbNumeroCuenta),
+                'tipo_cuenta' => $this->cbTipoCuenta,
+                'moneda_id' => $this->cbMonedaId,
+                'saldo_actual' => (float) $this->cbSaldoActual,
+                'cuenta_contable_codigo' => trim($this->cbCuentaContableCodigo) ?: null,
+                'activa' => $this->cbActiva,
+            ]);
+            $mensaje = "Cuenta bancaria '{$cuenta->banco_nombre}' actualizada con éxito.";
+        } else {
+            $cuenta = CuentaBancaria::create([
+                'banco_nombre' => trim($this->cbBancoNombre),
+                'numero_cuenta' => trim($this->cbNumeroCuenta),
+                'tipo_cuenta' => $this->cbTipoCuenta,
+                'moneda_id' => $this->cbMonedaId,
+                'saldo_actual' => (float) $this->cbSaldoActual,
+                'cuenta_contable_codigo' => trim($this->cbCuentaContableCodigo) ?: null,
+                'activa' => true,
+            ]);
+            $mensaje = "Cuenta bancaria '{$cuenta->banco_nombre}' registrada con éxito.";
+        }
+
+        $this->cerrarModalCuentaBancaria();
+
+        $this->dispatch('alerta', [
+            'tipo' => 'success',
+            'mensaje' => $mensaje,
+        ]);
+    }
+
+    public function alternarCuentaBancaria(int $id): void
+    {
+        $this->verificarModuloBancosActivo();
+        $this->verificarPermisoModificar();
+        $cuenta = CuentaBancaria::findOrFail($id);
+        $cuenta->activa = !$cuenta->activa;
+        $cuenta->save();
+
+        $this->dispatch('alerta', [
+            'tipo' => 'info',
+            'mensaje' => "Estado de la cuenta {$cuenta->banco_nombre} modificado a " . ($cuenta->activa ? 'ACTIVA' : 'INACTIVA'),
+        ]);
+    }
+
+    public function eliminarCuentaBancaria(int $id): void
+    {
+        $this->verificarModuloBancosActivo();
+        $this->verificarPermisoModificar();
+        $cuenta = CuentaBancaria::findOrFail($id);
+        $cuenta->delete();
+
+        $this->dispatch('alerta', [
+            'tipo' => 'success',
+            'mensaje' => "Cuenta bancaria eliminada con éxito.",
+        ]);
+    }
+
     public function render()
     {
+        $directorioApis = ServicioTasaCambioApi::obtenerDirectorioApisVenezuela();
+
+        if ($this->filtroMonedaApi !== 'TODAS') {
+            $directorioApis = array_values(array_filter($directorioApis, function ($api) {
+                return $api['moneda'] === $this->filtroMonedaApi || str_contains($api['moneda'], $this->filtroMonedaApi);
+            }));
+        }
+
+        if (trim($this->busquedaApi) !== '') {
+            $termino = strtolower(trim($this->busquedaApi));
+            $directorioApis = array_values(array_filter($directorioApis, function ($api) use ($termino) {
+                return str_contains(strtolower($api['nombre']), $termino) ||
+                       str_contains(strtolower($api['descripcion']), $termino) ||
+                       str_contains(strtolower($api['tipo']), $termino) ||
+                       str_contains(strtolower($api['moneda']), $termino) ||
+                       str_contains(strtolower($api['url_endpoint']), $termino);
+            }));
+        }
+
+        $cuentasBancarias = collect();
+        try {
+            if (Schema::hasTable('cuentas_bancarias')) {
+                $cuentasBancarias = CuentaBancaria::with('moneda')->orderBy('activa', 'desc')->orderBy('banco_nombre', 'asc')->get();
+            }
+        } catch (\Throwable $e) {
+            // Tolerante
+        }
+
         return view('livewire.admin.gestion-monedas', [
             'monedas' => Moneda::all(),
+            'directorioApis' => $directorioApis,
             'metodos' => MetodoPago::with('moneda')->orderBy('activo', 'desc')->orderBy('nombre', 'asc')->get(),
+            'cuentasBancarias' => $cuentasBancarias,
             'historicoTasas' => TasaCambio::with(['monedaOrigen', 'monedaDestino', 'usuario'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
