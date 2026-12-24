@@ -74,6 +74,25 @@ class ServicioCorreoPlataforma
             return;
         }
 
+        if ($driver === 'gmail_script') {
+            $urlScript = self::normalizarUrlGoogleScript((string) ($atributos['mail_usuario'] ?? ''))
+                ?? self::normalizarUrlGoogleScript((string) Config::get('mail.mailers.gmail_script.endpoint', ''));
+            $tokenScript = $config->obtenerPasswordSmtpDescifrada();
+            if ($tokenScript === null || trim($tokenScript) === '') {
+                $fallbackToken = Config::get('mail.mailers.gmail_script.token');
+                $tokenScript = is_string($fallbackToken) ? $fallbackToken : null;
+            }
+
+            if ($urlScript !== null && $tokenScript !== null && trim($tokenScript) !== '') {
+                Config::set('mail.default', 'gmail_script');
+                Config::set('mail.mailers.gmail_script.endpoint', $urlScript);
+                Config::set('mail.mailers.gmail_script.token', trim($tokenScript));
+                Mail::purge('gmail_script');
+
+                return;
+            }
+        }
+
         if (in_array($driver, ['brevo_api', 'resend_api'], true)) {
             $apiKey = $config->obtenerPasswordSmtpDescifrada();
             if ($apiKey === null || trim($apiKey) === '') {
@@ -123,6 +142,7 @@ class ServicioCorreoPlataforma
             Config::set('mail.mailers.smtp', self::$configOriginalEnv['smtp']);
             Mail::purge('smtp');
             Mail::purge('log');
+            Mail::purge('gmail_script');
             Mail::purge('brevo_api');
             Mail::purge('resend_api');
         }
@@ -223,6 +243,27 @@ class ServicioCorreoPlataforma
         return $h === 'smtp.gmail.com' || $h === 'smtp-relay.gmail.com';
     }
 
+    /**
+     * Valida y normaliza una URL de Aplicación Web de Google Apps Script (anti-SSRF).
+     */
+    public static function normalizarUrlGoogleScript(?string $valor): ?string
+    {
+        $limpio = trim((string) $valor);
+        if ($limpio === '') {
+            return null;
+        }
+
+        if (preg_match('/^[A-Za-z0-9_-]{30,130}$/', $limpio) === 1) {
+            $limpio = "https://script.google.com/macros/s/{$limpio}/exec";
+        }
+
+        if (preg_match('#^https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,130}/exec$#', $limpio) !== 1) {
+            return null;
+        }
+
+        return $limpio;
+    }
+
     public static function driverEfectivo(?ConfiguracionSitio $config = null): string
     {
         $config ??= ConfiguracionSitio::obtener();
@@ -231,6 +272,16 @@ class ServicioCorreoPlataforma
 
         if ($driver === 'log') {
             return 'log';
+        }
+
+        if ($driver === 'gmail_script') {
+            $urlScript = self::normalizarUrlGoogleScript((string) ($atributos['mail_usuario'] ?? ''))
+                ?? self::normalizarUrlGoogleScript((string) Config::get('mail.mailers.gmail_script.endpoint', ''));
+            $tieneToken = $config->tienePasswordSmtp()
+                || trim((string) Config::get('mail.mailers.gmail_script.token', '')) !== '';
+            if ($urlScript !== null && $tieneToken) {
+                return 'gmail_script';
+            }
         }
 
         if (in_array($driver, ['brevo_api', 'resend_api'], true)) {

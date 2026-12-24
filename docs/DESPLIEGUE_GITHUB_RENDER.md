@@ -85,10 +85,13 @@ El script [`docker/render/entrypoint.sh`](../docker/render/entrypoint.sh):
 
 La base `database/database.sqlite` viene con `mail_driver = 'env'` para que el correo quede **fijo en cada redeploy** mediante **Render → `plataforma-web` → Environment** (sin exponer contraseñas en GitHub):
 
-- **En Render Free (recomendado — puertos SMTP bloqueados):** agrega estas 3 variables en Environment:
-  - `MAIL_MAILER` = `brevo_api`
-  - `BREVO_API_KEY` = tu clave de [Brevo API Keys](https://app.brevo.com/settings/keys/api) (`xkeysib-...`)
-  - `MAIL_FROM_ADDRESS` = tu correo verificado en Brevo (ej. `tu-correo@gmail.com`)
+- **En Render Free sin código postal (recomendado desde Venezuela — Gmail directo HTTPS 443):**
+  - `MAIL_MAILER` = `gmail_script`
+  - `GMAIL_SCRIPT_URL` = URL de tu Aplicación Web (`https://script.google.com/macros/s/.../exec`)
+  - `GMAIL_SCRIPT_TOKEN` = la misma clave `SECRET_TOKEN` definida en tu script de [script.google.com](https://script.google.com)
+  - `MAIL_FROM_ADDRESS` = tu correo `@gmail.com`
+- **En Render Free con Brevo (si tu región está habilitada — puertos SMTP bloqueados):**
+  - `MAIL_MAILER` = `brevo_api`, `BREVO_API_KEY` (`xkeysib-...`) y `MAIL_FROM_ADDRESS` (verificado en Brevo).
 - **En Render Starter o superior (puertos SMTP abiertos):**
   - `MAIL_MAILER` = `smtp`, `MAIL_HOST` = `smtp.gmail.com`, `MAIL_PORT` = `587`, `MAIL_SCHEME` = `tls`, `MAIL_USERNAME`, `MAIL_PASSWORD` (Contraseña de Aplicación de Google) y `MAIL_FROM_ADDRESS`.
 

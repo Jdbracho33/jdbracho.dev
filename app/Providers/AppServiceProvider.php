@@ -101,6 +101,12 @@ class AppServiceProvider extends ServiceProvider
         ConfiguracionSitio::saved(static fn (ConfiguracionSitio $cfg) => ServicioCorreoPlataforma::aplicarConfiguracionDinamica($cfg));
 
         $this->app->afterResolving('mail.manager', static function ($manager): void {
+            $manager->extend('gmail_script', static fn (array $config): CorreoApiHttpTransport => new CorreoApiHttpTransport(
+                'gmail_script',
+                (string) ($config['token'] ?? ''),
+                20,
+                isset($config['endpoint']) ? (string) $config['endpoint'] : null,
+            ));
             $manager->extend('brevo_api', static fn (array $config): CorreoApiHttpTransport => new CorreoApiHttpTransport(
                 'brevo',
                 (string) ($config['api_key'] ?? ''),

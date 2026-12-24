@@ -466,7 +466,7 @@
             </div>
 
             {{-- Aviso claro si el transporte efectivo actual es LOG (no envía por internet) --}}
-            @if(($driverCorreoEfectivo ?? 'log') === 'log' && ! in_array($mail_driver, ['smtp', 'brevo_api', 'resend_api'], true))
+            @if(($driverCorreoEfectivo ?? 'log') === 'log' && ! in_array($mail_driver, ['smtp', 'gmail_script', 'brevo_api', 'resend_api'], true))
                 <div class="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div class="space-y-1 text-amber-900 dark:text-amber-200">
                         <p class="font-extrabold">Envío real desactivado (modo LOG activo en .env)</p>
@@ -489,6 +489,7 @@
                         <label for="mail_driver" class="block text-xs font-extrabold text-slate-800 dark:text-slate-200">Servidor / Modo de envío</label>
                         <select id="mail_driver" wire:model.live="mail_driver" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-semibold">
                             <option value="env">Usar transporte configurado en .env (Recomendado)</option>
+                            <option value="gmail_script">Gmail directo vía Google Apps Script (HTTPS 443 · Gratis sin código postal · Render Free)</option>
                             <option value="brevo_api">Brevo API (HTTPS 443 · Gratis 300/día · Recomendado en Render Free)</option>
                             <option value="resend_api">Resend API (HTTPS 443 · Gratis 3.000/mes · Render Free)</option>
                             <option value="smtp">Configurar servidor SMTP personalizado aquí</option>
@@ -497,7 +498,9 @@
                         @error('mail_driver') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
                     </div>
                     <p class="md:col-span-7 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                        @if($mail_driver === 'brevo_api')
+                        @if($mail_driver === 'gmail_script')
+                            Envío directo desde tu cuenta <strong>Gmail</strong> por <strong>HTTPS (puerto 443)</strong> usando una Aplicación Web gratuita de Google Apps Script. No pide código postal, tarjeta ni dominio propio y funciona perfectamente en <strong>Render Free</strong>. La clave secreta se guarda cifrada con <code>APP_KEY</code>.
+                        @elseif($mail_driver === 'brevo_api')
                             Envío por <strong>API HTTPS (puerto 443)</strong> compatible con <strong>Render Free</strong>. Permite usar tu propio correo <code>@gmail.com</code> verificado en Brevo (300 correos/día gratis). La API Key se guarda cifrada con <code>APP_KEY</code>.
                         @elseif($mail_driver === 'resend_api')
                             Envío por <strong>API HTTPS (puerto 443)</strong> compatible con <strong>Render Free</strong> (3.000 correos/mes gratis con dominio propio o pruebas). La API Key se guarda cifrada con <code>APP_KEY</code>.
@@ -511,7 +514,96 @@
                     </p>
                 </div>
 
-                @if(in_array($mail_driver, ['brevo_api', 'resend_api'], true))
+                @if($mail_driver === 'gmail_script')
+                    @php
+                        $codigoAppsScript = <<<'JS'
+const SECRET_TOKEN = 'CAMBIA_ESTA_CLAVE_SECRETA';
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents || '{}');
+    if (data.token !== SECRET_TOKEN) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Token inválido' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    const opciones = {
+      name: data.senderName || 'Plataforma',
+      htmlBody: data.htmlBody || '',
+    };
+    if (data.cc) opciones.cc = data.cc;
+    if (data.bcc) opciones.bcc = data.bcc;
+    if (data.replyTo) opciones.replyTo = data.replyTo;
+    if (Array.isArray(data.attachments) && data.attachments.length) {
+      opciones.attachments = data.attachments.map(a =>
+        Utilities.newBlob(Utilities.base64Decode(a.content), a.mimeType || 'application/octet-stream', a.name || 'adjunto')
+      );
+    }
+    GmailApp.sendEmail(data.to, data.subject || '(Sin asunto)', data.textBody || '', opciones);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+JS;
+                    @endphp
+                    <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="space-y-1">
+                                <label for="mail_gmail_script_url" class="block text-xs font-extrabold text-slate-800 dark:text-slate-200">URL de la Aplicación Web de Apps Script *</label>
+                                <input id="mail_gmail_script_url"
+                                       type="text"
+                                       wire:model="mail_usuario"
+                                       autocomplete="off"
+                                       placeholder="https://script.google.com/macros/s/.../exec"
+                                       class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-mono">
+                                @error('mail_usuario') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label for="mail_gmail_script_token" class="block text-xs font-extrabold text-slate-800 dark:text-slate-200">Clave secreta del Script *</label>
+                                    @if($tienePasswordSmtp)
+                                        <button type="button" wire:click="limpiarPasswordSmtp" wire:confirm="¿Eliminar la clave secreta almacenada?" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">Quitar guardada</button>
+                                    @endif
+                                </div>
+                                <input id="mail_gmail_script_token"
+                                       type="password"
+                                       wire:model="mail_password_nueva"
+                                       autocomplete="new-password"
+                                       placeholder="{{ $tienePasswordSmtp ? '•••••••• (guardada cifrada — dejar vacío para mantener)' : 'Misma clave que SECRET_TOKEN en tu script' }}"
+                                       class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-mono placeholder-slate-400">
+                                @if($tienePasswordSmtp)
+                                    <p class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">✓ Clave secreta cifrada almacenada en base de datos.</p>
+                                @endif
+                                @error('mail_password_nueva') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <details class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-[11px] text-slate-700 dark:text-slate-300 space-y-2">
+                            <summary class="cursor-pointer font-extrabold text-indigo-600 dark:text-indigo-400">
+                                Ver código de Google Apps Script y pasos de instalación (2 minutos)
+                            </summary>
+                            <ol class="list-decimal list-inside space-y-1 pt-2 leading-relaxed">
+                                <li>Abre <a href="https://script.google.com" target="_blank" rel="noopener noreferrer" class="font-bold text-sky-600 dark:text-sky-400 hover:underline">script.google.com ↗</a> con tu cuenta Gmail y pulsa <strong>Nuevo proyecto</strong>.</li>
+                                <li>Pega el código de abajo y cambia <code>CAMBIA_ESTA_CLAVE_SECRETA</code> por una clave larga propia.</li>
+                                <li>Pulsa <strong>Implementar → Nueva implementación → Tipo: Aplicación web</strong>, elige <strong>Ejecutar como: Yo</strong> y <strong>Quién tiene acceso: Cualquier persona</strong>, y autoriza permisos de Gmail.</li>
+                                <li>Copia la URL generada (<code>https://script.google.com/macros/s/.../exec</code>) y tu clave secreta arriba, guarda y pulsa <strong>Enviar correo de prueba</strong>.</li>
+                            </ol>
+                            <div x-data="{ copiado: false }" class="space-y-1.5 pt-1">
+                                <div class="flex justify-end">
+                                    <button type="button"
+                                            @click="navigator.clipboard?.writeText(@js($codigoAppsScript)).then(() => { copiado = true; setTimeout(() => copiado = false, 2000); })"
+                                            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer">
+                                        <span x-show="!copiado">Copiar script</span>
+                                        <span x-show="copiado" x-cloak>Copiado ✓</span>
+                                    </button>
+                                </div>
+                                <pre class="p-3 rounded-lg bg-slate-900 text-slate-100 text-[10px] leading-relaxed overflow-x-auto"><code>{{ $codigoAppsScript }}</code></pre>
+                            </div>
+                        </details>
+                    </div>
+                @elseif(in_array($mail_driver, ['brevo_api', 'resend_api'], true))
                     @php
                         $esBrevoApi = $mail_driver === 'brevo_api';
                     @endphp

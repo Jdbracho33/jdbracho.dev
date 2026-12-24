@@ -675,7 +675,7 @@ class GestionConfiguracionSitio extends Component
             if (str_contains($detalle, '535') || str_contains($detalle, 'Failed to authenticate')) {
                 $consejo = ' Verifica que el usuario SMTP coincida exactamente con la cuenta que generó la Contraseña de Aplicación (16 letras sin espacios, NO la contraseña normal de Gmail) y que la Verificación en 2 pasos siga activa.';
             } elseif (str_contains($detalle, 'Operation timed out') || str_contains($detalle, 'Connection could not be established')) {
-                $consejo = ' En Render Free los puertos SMTP (25, 465 y 587) están bloqueados. Cambia "Servidor / Modo de envío" a Brevo API (HTTPS) o Resend API (HTTPS) para enviar correos por el puerto 443.';
+                $consejo = ' En Render Free los puertos SMTP (25, 465 y 587) están bloqueados. Cambia "Servidor / Modo de envío" a Gmail directo (Google Apps Script HTTPS), Brevo API (HTTPS) o Resend API (HTTPS) para enviar correos por el puerto 443.';
             }
             $this->resultadoPruebaTipo = 'error';
             $this->resultadoPruebaMensaje = 'Error al enviar correo: '.Str::limit($detalle, 450).$consejo;
@@ -841,7 +841,7 @@ class GestionConfiguracionSitio extends Component
             $reglas['mail_remitente_correo'] = ['nullable', 'string', 'email', 'max:150'];
             $reglas['mail_remitente_nombre'] = ['nullable', 'string', 'max:120'];
             $reglas['mail_responder_a'] = ['nullable', 'string', 'email', 'max:150'];
-            $reglas['mail_driver'] = ['required', 'string', 'in:env,smtp,brevo_api,resend_api,log'];
+            $reglas['mail_driver'] = ['required', 'string', 'in:env,smtp,gmail_script,brevo_api,resend_api,log'];
             $reglas['mail_host'] = $this->mail_driver === 'smtp'
                 ? [
                     'required',
@@ -859,7 +859,18 @@ class GestionConfiguracionSitio extends Component
                 ? ['required', 'integer', 'min:1', 'max:65535']
                 : ['nullable', 'integer', 'min:1', 'max:65535'];
             $reglas['mail_esquema'] = ['nullable', 'string', 'in:tls,ssl,smtps,smtp,ninguno'];
-            $reglas['mail_usuario'] = ['nullable', 'string', 'max:180'];
+            $reglas['mail_usuario'] = $this->mail_driver === 'gmail_script'
+                ? [
+                    'required',
+                    'string',
+                    'max:255',
+                    static function (string $attribute, mixed $value, \Closure $fail): void {
+                        if (ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) $value) === null) {
+                            $fail('Ingresa una URL válida de Aplicación Web de Google Apps Script (https://script.google.com/macros/s/.../exec).');
+                        }
+                    },
+                ]
+                : ['nullable', 'string', 'max:180'];
             $reglas['mail_password_nueva'] = ['nullable', 'string', 'max:250'];
             $reglas['paypal_habilitado'] = ['boolean'];
             $reglas['paypal_modo'] = ['required', 'string', 'in:sandbox,live'];
@@ -955,7 +966,9 @@ class GestionConfiguracionSitio extends Component
                     $cambios['mail_host'] = $limpiar($datos['mail_host'] ?? null);
                     $cambios['mail_puerto'] = ! empty($datos['mail_puerto']) ? (int) $datos['mail_puerto'] : null;
                     $cambios['mail_esquema'] = $limpiar($datos['mail_esquema'] ?? null);
-                    $cambios['mail_usuario'] = $limpiar($datos['mail_usuario'] ?? null);
+                    $cambios['mail_usuario'] = ($datos['mail_driver'] ?? 'env') === 'gmail_script'
+                        ? ServicioCorreoPlataforma::normalizarUrlGoogleScript($datos['mail_usuario'] ?? null)
+                        : $limpiar($datos['mail_usuario'] ?? null);
 
                     if (trim((string) ($datos['mail_password_nueva'] ?? '')) !== '') {
                         $passLimpia = trim((string) $datos['mail_password_nueva']);

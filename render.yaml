@@ -84,7 +84,17 @@ services:
         sync: false
 
       # Correo fijo por variables de entorno (configura en Render > Environment; cero secretos en GitHub):
-      # Opción A — Render Free (API HTTPS puerto 443, gratis 300/día con Gmail verificado en Brevo):
+      # Opción A — Render Free sin código postal (Gmail directo vía Google Apps Script HTTPS 443, gratis 100/día):
+      # - key: MAIL_MAILER
+      #   value: gmail_script
+      # - key: GMAIL_SCRIPT_URL
+      #   sync: false
+      # - key: GMAIL_SCRIPT_TOKEN
+      #   sync: false
+      # - key: MAIL_FROM_ADDRESS
+      #   value: tu-correo@gmail.com
+      #
+      # Opción B — Render Free (API HTTPS puerto 443, gratis 300/día con Gmail verificado en Brevo):
       # - key: MAIL_MAILER
       #   value: brevo_api
       # - key: BREVO_API_KEY
@@ -92,7 +102,7 @@ services:
       # - key: MAIL_FROM_ADDRESS
       #   value: tu-correo@gmail.com
       #
-      # Opción B — Render Starter / pago (Gmail SMTP directo, puertos 587/465 abiertos):
+      # Opción C — Render Starter / pago (Gmail SMTP directo, puertos 587/465 abiertos):
       # - key: MAIL_MAILER
       #   value: smtp
       # - key: MAIL_HOST

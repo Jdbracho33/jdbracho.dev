@@ -65,6 +65,12 @@ return [
             'transport' => 'resend',
         ],
 
+        'gmail_script' => [
+            'transport' => 'gmail_script',
+            'endpoint' => env('GMAIL_SCRIPT_URL'),
+            'token' => env('GMAIL_SCRIPT_TOKEN'),
+        ],
+
         'brevo_api' => [
             'transport' => 'brevo_api',
             'api_key' => env('BREVO_API_KEY'),

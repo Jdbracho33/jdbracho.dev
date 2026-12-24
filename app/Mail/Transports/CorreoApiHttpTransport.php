@@ -2,6 +2,7 @@
 
 namespace App\Mail\Transports;
 
+use App\Services\ServicioCorreoPlataforma;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -12,14 +13,16 @@ use Symfony\Component\Mime\MessageConverter;
 
 /**
  * Transporte de correo vía API HTTPS (puerto 443) para entornos donde SMTP está bloqueado
- * (ej. Render Free). Soporta Brevo (/v3/smtp/email) y Resend (/emails) sin paquetes externos.
+ * (ej. Render Free). Soporta Google Apps Script (Gmail directo), Brevo (/v3/smtp/email)
+ * y Resend (/emails) sin paquetes externos.
  */
 class CorreoApiHttpTransport extends AbstractTransport
 {
     public function __construct(
         private readonly string $proveedor,
         private readonly string $apiKey,
-        private readonly int $timeout = 15,
+        private readonly int $timeout = 20,
+        private readonly ?string $endpointUrl = null,
     ) {
         parent::__construct();
     }
@@ -143,6 +146,75 @@ class CorreoApiHttpTransport extends AbstractTransport
                 ->acceptJson()
                 ->withToken($clave)
                 ->post('https://api.resend.com/emails', $payload);
+        } elseif ($this->proveedor === 'gmail_script') {
+            $urlScript = ServicioCorreoPlataforma::normalizarUrlGoogleScript($this->endpointUrl);
+            if ($urlScript === null) {
+                throw new TransportException(
+                    'La URL de Google Apps Script no es válida. Debe tener el formato https://script.google.com/macros/s/.../exec.'
+                );
+            }
+
+            $payload = [
+                'token' => $clave,
+                'to' => implode(',', array_map(static fn (Address $addr): string => $addr->getAddress(), $to)),
+                'subject' => $subject,
+                'senderName' => $from->getName() !== '' ? $from->getName() : (string) config('app.name', 'Plataforma'),
+                'htmlBody' => is_string($html) ? $html : '',
+                'textBody' => is_string($text) ? $text : strip_tags((string) $html),
+            ];
+
+            if ($cc !== []) {
+                $payload['cc'] = implode(',', array_map(static fn (Address $addr): string => $addr->getAddress(), $cc));
+            }
+            if ($bcc !== []) {
+                $payload['bcc'] = implode(',', array_map(static fn (Address $addr): string => $addr->getAddress(), $bcc));
+            }
+            if ($replyTo !== []) {
+                $payload['replyTo'] = $replyTo[0]->getAddress();
+            }
+            if ($attachments !== []) {
+                $payload['attachments'] = array_map(static fn ($part): array => [
+                    'name' => $part->getFilename() ?: 'adjunto',
+                    'mimeType' => $part->getMediaType().'/'.$part->getMediaSubtype(),
+                    'content' => base64_encode($part->getBody()),
+                ], $attachments);
+            }
+
+            $response = Http::timeout($this->timeout)
+                ->withOptions(['allow_redirects' => ['max' => 5, 'strict' => false]])
+                ->acceptJson()
+                ->post($urlScript, $payload);
+
+            if (! $response->successful()) {
+                throw new TransportException(
+                    sprintf(
+                        'Google Apps Script respondió HTTP %d: %s',
+                        $response->status(),
+                        Str::limit(trim($response->body()), 300)
+                    )
+                );
+            }
+
+            $json = $response->json();
+            if (! is_array($json)) {
+                if (stripos($response->body(), '<html') !== false) {
+                    throw new TransportException(
+                        'Google Apps Script devolvió una página HTML en lugar de JSON. Verifica que al implementar la Aplicación Web hayas elegido "Ejecutar como: Yo" y "Quién tiene acceso: Cualquier persona".'
+                    );
+                }
+
+                throw new TransportException('Google Apps Script devolvió una respuesta no válida (se esperaba JSON).');
+            }
+
+            if (($json['ok'] ?? false) !== true) {
+                $errorMsg = is_string($json['error'] ?? null)
+                    ? $json['error']
+                    : 'Clave secreta inválida o error interno en Google Apps Script.';
+
+                throw new TransportException('Google Apps Script: '.$errorMsg);
+            }
+
+            return;
         } else {
             throw new TransportException("Proveedor API de correo no soportado: {$this->proveedor}");
         }

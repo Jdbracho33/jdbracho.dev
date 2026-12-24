@@ -253,4 +253,59 @@ class EnvioCorreosDinamicosTest extends TestCase
             Config::set('mail.default', $mailOriginal);
         }
     }
+
+    public function test_envio_real_por_gmail_script_https_valida_url_y_envia_token_en_json(): void
+    {
+        $urlScript = 'https://script.google.com/macros/s/AKfycbx1234567890abcdefghij1234567890/exec';
+        Http::fake([
+            $urlScript => Http::response(['ok' => true], 200),
+        ]);
+
+        $this->assertNull(ServicioCorreoPlataforma::normalizarUrlGoogleScript('http://localhost/evil'));
+        $this->assertNull(ServicioCorreoPlataforma::normalizarUrlGoogleScript('https://evil.example/macros/s/abc/exec'));
+        $this->assertSame($urlScript, ServicioCorreoPlataforma::normalizarUrlGoogleScript($urlScript));
+
+        $mailOriginal = Config::get('mail.default');
+        try {
+            $config = ConfiguracionSitio::obtener();
+            $config->update([
+                'mail_driver' => 'gmail_script',
+                'mail_usuario' => $urlScript,
+                'mail_remitente_correo' => 'jdbracho33@gmail.com',
+                'mail_remitente_nombre' => 'Plataforma Gmail',
+                'mail_password' => ConfiguracionSitio::cifrarPasswordSmtp('token-secreto-abc'),
+            ]);
+            ConfiguracionSitio::limpiarCache();
+            $config = $config->fresh();
+
+            $this->assertSame('gmail_script', ServicioCorreoPlataforma::driverEfectivo($config));
+
+            $usuario = Usuario::query()->create([
+                'nombre' => 'Destino Script',
+                'email' => 'destino-script@ejemplo.test',
+                'password' => 'password123',
+                'activo' => true,
+            ]);
+
+            Config::set('mail.default', 'log');
+            ServicioCorreoPlataforma::despachar(
+                $usuario->email,
+                new RestablecerContrasenaMail($usuario, 'tok-script'),
+                true,
+                $config
+            );
+
+            $this->assertSame('gmail_script', Config::get('mail.default'));
+            Http::assertSent(function ($request) use ($urlScript) {
+                return $request->url() === $urlScript
+                    && data_get($request->data(), 'token') === 'token-secreto-abc'
+                    && data_get($request->data(), 'to') === 'destino-script@ejemplo.test'
+                    && data_get($request->data(), 'senderName') === 'Plataforma Gmail'
+                    && is_string(data_get($request->data(), 'subject'))
+                    && data_get($request->data(), 'htmlBody') !== '';
+            });
+        } finally {
+            Config::set('mail.default', $mailOriginal);
+        }
+    }
 }
