@@ -1,0 +1,279 @@
+================================================================================
+DOCUMENTACIÓN TÉCNICA OFICIAL — PLATAFORMA WEB INTEGRAL TODO-EN-UNO
+================================================================================
+Versión de documento: Auditoría Técnica 360° Completada (Fases 0–5 + Lotes 1–4)
+Stack real verificado: PHP 8.3.33 | Laravel 12.72.0 | Livewire 3.8.11 | Tailwind CSS 4.3.5 | Vite 7.3.8 | PHPUnit 11.5.58
+
+--------------------------------------------------------------------------------
+1. EVOLUCIÓN DESDE EL CÓDIGO BASE PREVIO (TRAZABILIDAD FASE 0 -> PRODUCCIÓN)
+--------------------------------------------------------------------------------
+El directorio contenía previamente un sistema ERP/POS comercial en español. Se aplicó
+reutilización inteligente y depuración controlada:
+
+A. Conservado y evolucionado como núcleo:
+   - app/Providers/AppServiceProvider.php (Model::shouldBeStrict(!app()->isProduction())).
+   - config/auth.php (autenticación sobre App\Models\Usuario y seed_superadmin compatible con config:cache)
+     y config/filesystems.php (discos local/public).
+   - app/Http/Middleware/VerificarPermisoRuta.php (defensa RBAC por ruta con bloqueo previo a usuarios suspendidos).
+   - app/Models/Usuario.php, Rol.php, Permiso.php, PermisoUsuario.php (perfil web, caché de permisos y guardias de estado activo).
+   - app/Traits/ConOrdenamientoTabla.php y resources/views/components/th-ordenable.blade.php (ordenamiento SQL seguro con #[Locked], Closure estricta y lista blanca).
+   - resources/js/ordenamiento-tablas.js, resources/views/errors/{403,404,500}.blade.php (con modo oscuro anti-FOUC) y línea visual slate/indigo/emerald con modo Claro/Oscuro y toasts Alpine.
+   - database/migrations/0001_01_01_000001_create_cache_table.php y 0001_01_01_000002_create_jobs_table.php.
+   - database/factories/UsuarioFactory.php, database/seeders/ProduccionSeeder.php y DatabaseSeeder.php.
+
+B. Depurado / eliminado (código obsoleto exclusivo del ERP/POS/Restaurante):
+   - 64 modelos ERP/POS/Restaurante, 43 migraciones ERP, 22 componentes Livewire ERP, 18 servicios ERP,
+     6 enums ERP, 10 comandos Artisan ERP, 3 Jobs ERP, middlewares de tenant/licencia ERP, traits ERP,
+     9 seeders ERP, 4 factories ERP, 56 archivos de pruebas ERP, claves muertas en config/services.php
+     y comandos obsoletos (`erp:optimizar`, `erp:verificar-integridad`) en instaladores/CI.
+
+--------------------------------------------------------------------------------
+2. ÁRBOL COMPLETO DE ARCHIVOS (ESTADO FINAL AUDITADO)
+--------------------------------------------------------------------------------
+app/
+  Enums/ (8 enums enteros tipados)
+    EstadoComentarioEnum.php
+    EstadoPublicacionEnum.php
+    EstadoSolicitudLicenciaEnum.php
+    NivelCursoEnum.php
+    TipoAccesoEnum.php
+    TipoBloquePaginaEnum.php
+    TipoPublicacionCanalEnum.php
+    VisibilidadContenidoEnum.php
+  Http/
+    Controllers/ (9 controladores)
+      AcademiaController.php
+      AuthController.php
+      BlogController.php
+      Controller.php
+      InicioPublicoController.php
+      PaginaDinamicaController.php
+      PortafolioController.php
+      ProgramaPublicoController.php
+      SeoController.php
+    Middleware/
+      VerificarPermisoRuta.php
+  Livewire/ (18 componentes Livewire 3)
+    Academia/
+      AulaVirtual.php
+    Admin/
+      Dashboard.php
+      EditorPagina.php
+      ExploradorCms.php
+      GestionBlog.php
+      GestionCanal.php
+      GestionConfiguracionSitio.php
+      GestionCursos.php
+      GestionPortafolio.php
+      GestionProgramas.php
+      GestionUsuarios.php
+    Auth/
+      Login.php
+      Registro.php
+    Cuenta/
+      PerfilUsuario.php
+    Publico/
+      CajaComentarios.php
+      FormularioSolicitudLicencia.php
+      GaleriaCanal.php
+      ListaBlog.php
+  Models/ (27 modelos Eloquent compatibles con Model::shouldBeStrict)
+    ArchivoMedia.php, Articulo.php, BloquePagina.php, Carpeta.php, CategoriaContenido.php,
+    Certificado.php, Comentario.php, ConfiguracionSitio.php, Curso.php, DescargaPrograma.php,
+    Etiqueta.php, InscripcionCurso.php, Leccion.php, ModuloCurso.php, Pagina.php, Permiso.php,
+    PermisoUsuario.php, Programa.php, ProgresoLeccion.php, ProyectoPortafolio.php,
+    PublicacionCanal.php, Rol.php, RutaAprendizaje.php, ServicioAgencia.php,
+    SolicitudLicencia.php, Usuario.php, VersionPrograma.php
+  Providers/
+    AppServiceProvider.php
+  Services/ (5 servicios de dominio transaccionales)
+    ServicioAcademia.php
+    ServicioCarpetas.php
+    ServicioPaginas.php
+    ServicioSanitizadorHtml.php
+    ServicioVisibilidadContenido.php
+  Traits/
+    ConOrdenamientoTabla.php
+
+database/
+  factories/ (5 factories)
+    CarpetaFactory.php, PaginaFactory.php, PermisoFactory.php, RolFactory.php, UsuarioFactory.php
+  migrations/ (7 migraciones multi-motor MySQL/MariaDB/PostgreSQL/SQLite)
+    0001_01_01_000001_create_cache_table.php
+    0001_01_01_000002_create_jobs_table.php
+    2026_01_01_000001_crear_modulo_seguridad_y_usuarios.php
+    2026_01_01_000002_crear_tabla_configuracion_sitio.php
+    2026_01_02_000001_crear_modulo_cms_carpetas_y_paginas.php
+    2026_01_03_000001_crear_modulo_portafolio_y_programas.php
+    2026_01_04_000001_crear_modulo_academia_blog_y_canal.php
+  seeders/ (6 seeders idempotentes)
+    AcademiaBlogCanalDemoSeeder.php, CmsDemoSeeder.php, DatabaseSeeder.php,
+    PermisosBaseSeeder.php, PortafolioYProgramasDemoSeeder.php, ProduccionSeeder.php
+
+resources/views/ (41 vistas Blade, 100 % offline sin CDN externos)
+  components/
+    layouts/{admin,publico}.blade.php
+    ui/{badge,tarjeta-kpi}.blade.php
+    th-ordenable.blade.php
+  errors/{403,404,500}.blade.php
+  livewire/
+    academia/aula-virtual.blade.php
+    admin/{dashboard,editor-pagina,explorador-cms,gestion-blog,gestion-canal,
+           gestion-configuracion-sitio,gestion-cursos,gestion-portafolio,
+           gestion-programas,gestion-usuarios}.blade.php
+    auth/{login,registro}.blade.php
+    cuenta/perfil-usuario.blade.php
+    publico/{caja-comentarios,formulario-solicitud-licencia,galeria-canal,lista-blog}.blade.php
+  publico/
+    academia/{certificado,index,mostrar,rutas}.blade.php
+    blog/mostrar.blade.php
+    cms/{carpeta,pagina}.blade.php + cms/partials/bloque.blade.php
+    portafolio/{index,mostrar}.blade.php
+    programas/{index,mostrar}.blade.php
+    {buscar,inicio}.blade.php
+  seo/sitemap.blade.php
+
+tests/ (20 archivos de pruebas — 1 Unit + 18 Feature + TestCase)
+  Unit/EnumsYServiciosFase1Test.php
+  Feature/AcademiaLmsYCertificadosTest.php
+  Feature/AuditoriaLote1IntegridadTest.php
+  Feature/AuditoriaLote2SeguridadYLivewireTest.php
+  Feature/AuditoriaLote3UiYVisibilidadTest.php
+  Feature/AutenticacionYRegistroTest.php
+  Feature/BlogTecnicoYComentariosTest.php
+  Feature/CanalYComunidadTest.php
+  Feature/CmsCarpetasRecursivasTest.php
+  Feature/CmsPaginasBloquesYMediaTest.php
+  Feature/CmsRenderizadorPublicoYVisibilidadTest.php
+  Feature/GestionUsuariosYConfiguracionTest.php
+  Feature/PortafolioYServiciosTest.php
+  Feature/ProgramasVersionesYDescargasTest.php
+  Feature/RbacYRutasAdminTest.php
+  Feature/SeedersYRutasPublicasFase1Test.php
+  Feature/SeoYOptimizacionFase5Test.php
+  Feature/SolicitudesLicenciaTest.php
+
+--------------------------------------------------------------------------------
+3. MAPA COMPLETO DE RUTAS (33 RUTAS, CERO CLOSURES — COMPATIBLE CON route:cache)
+--------------------------------------------------------------------------------
+Públicas Principales y Buscador:
+  GET  /                                      -> inicio                  (InicioPublicoController@inicio)
+  GET  /buscar                                -> buscar                  (InicioPublicoController@buscar)
+
+Portafolio Profesional y Servicios:
+  GET  /portafolio                            -> portafolio.index        (PortafolioController@index)
+  GET  /portafolio/{slug}                     -> portafolio.mostrar      (PortafolioController@mostrar)
+
+Hub de Programas y Descargas Seguras:
+  GET  /programas                             -> programas.index         (ProgramaPublicoController@index)
+  GET  /programas/{slug}                      -> programas.mostrar       (ProgramaPublicoController@mostrar)
+  GET  /programas/{slug}/descargar/{version?} -> programas.descargar     (ProgramaPublicoController@descargar)
+
+Academia LMS, Rutas, Aula Virtual y Certificados:
+  GET  /cursos                                -> cursos.index            (AcademiaController@index)
+  GET  /cursos/{slug}                         -> cursos.mostrar          (AcademiaController@mostrar)
+  POST /cursos/{slug}/inscribir               -> cursos.inscribir        (AcademiaController@inscribir) [auth]
+  GET  /rutas                                 -> rutas.index             (AcademiaController@rutas)
+  GET  /aula/{curso}/{leccion?}               -> aula.ver                (Livewire\Academia\AulaVirtual) [auth]
+  GET  /certificados/{codigo}                 -> certificados.verificar  (AcademiaController@verificarCertificado)
+
+Blog Técnico y Canal:
+  GET  /blog                                  -> blog.index              (Livewire\Publico\ListaBlog)
+  GET  /blog/{slug}                           -> blog.mostrar            (BlogController@mostrar)
+  GET  /canal                                 -> canal.index             (Livewire\Publico\GaleriaCanal)
+
+Autenticación y Cuenta:
+  GET  /ingresar                              -> login                   (Livewire\Auth\Login)          [guest]
+  GET  /registro                              -> registro                (Livewire\Auth\Registro)       [guest]
+  POST /salir                                 -> logout                  (AuthController@cerrarSesion)  [auth]
+  GET  /mi-cuenta                             -> cuenta.perfil           (Livewire\Cuenta\PerfilUsuario)[auth]
+
+Panel Administrativo (/admin — middleware auth + permiso:*):
+  GET  /admin                                 -> admin.dashboard         (Dashboard)                    [dashboard.ver]
+  GET  /admin/explorador                      -> admin.explorador        (ExploradorCms)                [explorador.ver]
+  GET  /admin/paginas/{pagina}/editar         -> admin.paginas.editar    (EditorPagina)                 [explorador.gestionar]
+  GET  /admin/portafolio                      -> admin.portafolio        (GestionPortafolio)            [portafolio.ver]
+  GET  /admin/programas                       -> admin.programas         (GestionProgramas)             [programas.ver]
+  GET  /admin/cursos                          -> admin.cursos            (GestionCursos)                [cursos.ver]
+  GET  /admin/blog                            -> admin.blog              (GestionBlog)                  [blog.ver]
+  GET  /admin/canal                           -> admin.canal             (GestionCanal)                 [canal.ver]
+  GET  /admin/usuarios                        -> admin.usuarios          (GestionUsuarios)              [usuarios.ver]
+  GET  /admin/configuracion                   -> admin.configuracion     (GestionConfiguracionSitio)    [configuracion.ver]
+
+SEO Técnico y CMS Dinámico (catch-all al final):
+  GET  /sitemap.xml                           -> seo.sitemap             (SeoController@sitemap)
+  GET  /robots.txt                            -> seo.robots              (SeoController@robots)
+  GET  /{ruta}                                -> cms.resolver            (PaginaDinamicaController@resolver)
+
+--------------------------------------------------------------------------------
+4. TABLAS DE BASE DE DATOS (ESQUEMA INTEGRAL)
+--------------------------------------------------------------------------------
+Seguridad, Usuarios y Configuración:
+  - usuarios, roles, permisos, rol_usuario, permiso_rol, permiso_usuario, configuracion_sitio.
+CMS Jerárquico de Carpetas y Páginas:
+  - carpetas (FK recursiva restrictOnDelete, ruta_completa UNIQUE), paginas (FK carpeta_id restrictOnDelete),
+    bloques_pagina (10 tipos de bloque, contenido_json), archivos_media (disco public, sin SVG).
+Portafolio Profesional y Hub de Programas:
+  - proyectos_portafolio, servicios_agencia, programas, versiones_programa (disco privado local + SHA-256),
+    descargas_programa (auditoría de descargas), solicitudes_licencia (flujo comercial con RIF/WhatsApp).
+Academia LMS, Blog Técnico y Canal:
+  - categorias_contenido, rutas_aprendizaje, curso_ruta, cursos, modulos_curso, lecciones,
+    inscripciones_curso, progreso_lecciones, certificados (UUID verificable),
+    articulos, etiquetas, articulo_etiqueta, comentarios (polimórfico), publicaciones_canal.
+Infraestructura Laravel:
+  - sessions, password_reset_tokens, cache, cache_locks, jobs, job_batches, failed_jobs.
+
+--------------------------------------------------------------------------------
+5. ROLES Y PERMISOS BASE (RBAC)
+--------------------------------------------------------------------------------
+Roles del sistema (PermisosBaseSeeder):
+  1. Super Administrador (super_administrador): acceso total automático a todos los módulos (solo si activo=true).
+  2. Editor / Instructor (editor_instructor): dashboard.ver, explorador.*, portafolio.*, programas.*,
+     cursos.*, blog.*, canal.*. (Sin acceso a usuarios/roles ni configuración global.)
+  3. Cliente / Estudiante (cliente_estudiante): cursos.estudiar, programas.descargar_premium. (Sin acceso a /admin.)
+
+Catálogo de permisos (20 claves):
+  dashboard.ver | explorador.ver, explorador.gestionar | portafolio.ver, portafolio.gestionar |
+  programas.ver, programas.gestionar, programas.descargar_premium |
+  cursos.ver, cursos.gestionar, cursos.estudiar | blog.ver, blog.gestionar |
+  canal.ver, canal.gestionar | usuarios.ver, usuarios.gestionar, roles.gestionar |
+  configuracion.ver, configuracion.gestionar.
+
+--------------------------------------------------------------------------------
+6. HISTORIAL DE FASES Y AUDITORÍA TÉCNICA 360° (RESULTADOS VERIFICADOS)
+--------------------------------------------------------------------------------
+[FASE 0] Diagnóstico y clasificación completa del proyecto previo (solo lectura).
+[FASE 1] Limpieza base + Núcleo Laravel 12 + RBAC + Configuración de Sitio + Layouts Duales (22 passed / 122 assertions).
+[FASE 2] Gestor Recursivo de Carpetas + Constructor Modular de 10 Bloques + Biblioteca Media (31 passed / 164 assertions).
+[FASE 3] Portafolio Profesional, Servicios de Agencia y Hub de Programas/Versiones/Licencias (37 passed / 200 assertions).
+[FASE 4] Academia LMS, Certificados UUID, Blog Técnico con TOC y Canal de Contenido (41 passed / 233 assertions).
+[FASE 5] SEO Dinámico (OpenGraph, canonical, /sitemap.xml, /robots.txt), cero CDNs (45 passed / 462 assertions).
+
+[AUDITORÍA 360° — LOTE 1] Higiene, Modelos, Servicios, Config y Seeders (56 passed / 524 assertions):
+  - Corregido Programa::versionActual() con ofMany() para devolver siempre la versión marcada actual.
+  - Endurecido ServicioSanitizadorHtml (wrapper <body> + LIBXML_NONET, lista destructiva ampliada, bloqueo mXSS y rel manipulado, centralización de urlVideoEmbed()).
+  - Blindados ServicioCarpetas, ServicioPaginas y ServicioAcademia con lockForUpdate(), validación de enums, corrección de LazyLoadingViolationException al duplicar páginas, conteo UTF-8 de palabras y sincronización TOC/anclas ignorando bloques de código cercados.
+  - Bloqueo estricto de usuarios suspendidos (! $this->activo) en Usuario::tienePermiso() y puedeAccederAdmin().
+  - Movidas variables SEED_SUPERADMIN_* a config/auth.php para compatibilidad total con config:cache; retiradas claves muertas de config/services.php.
+  - ConOrdenamientoTabla restringido a instanceof Closure (impide invocar funciones PHP globales por nombre).
+
+[AUDITORÍA 360° — LOTE 2] Seguridad, RBAC, Rutas, Controladores y 18 Livewire (65 passed / 595 assertions):
+  - VerificarPermisoRuta bloquea usuarios inactivos antes de evaluar esSuperAdmin().
+  - Filtrado estricto de visibilidad (visibilidadesPermitidas) aplicado en portada, buscador global, programas, blog, CMS (con herencia completa de carpeta padre/ancestros) y sitemap XML.
+  - Validación de existencia de recurso antes de incrementar descargas + validación url:http,https y esUrlHttpORelativa().
+  - Bloqueo de subida de archivos SVG en ExploradorCms (prevención XSS almacenado).
+  - Validación RBAC en cada acción de escritura de EditorPagina, #[Locked] en propiedades sensibles de AulaVirtual, PerfilUsuario y GestionConfiguracionSitio, lockForUpdate() en protección del último SuperAdmin y reseteo de paginadores personalizados (pag_proyectos / pag_servicios) en GestionPortafolio.
+
+[AUDITORÍA 360° — LOTE 3] Auditoría Visual 41 Vistas Blade, CSS/JS y Modo Oscuro (69 passed / 623 assertions):
+  - Corregida fuga de carpetas privadas con mostrar_en_menu=true en el menú público (publico.blade.php) y eliminada consulta Schema::hasTable() por petición.
+  - Sanitización defensiva de URLs y embeds de video (incluyendo YouTube Shorts) en bloque.blade.php.
+  - Ocultamiento de lecciones borrador (publicada=false) en temario público y barra lateral del Aula Virtual.
+  - Añadida paginación faltante ($servicios->links()) en GestionPortafolio y ancla #solicitar-licencia para usuarios autenticados sin descarga premium.
+  - Limpieza de listeners Alpine (@alerta.window + destroy()), carga segura loadMissing('roles') en admin.blade.php, cierre de todos los modales con Esc y clic fuera + max-h-[90vh] overflow-y-auto, wire:key global, estados wire:loading, @error completos, confirmaciones wire:confirm, soporte modo oscuro en 403/404/500 y mejoras CSS (scroll-margin-top, tablas responsivas en prose).
+
+[AUDITORÍA 360° — LOTE 4] Compuerta Final, Scripts de Despliegue, Docker, CI/CD y Documentación:
+  - Retirados comandos obsoletos del antiguo ERP (erp:optimizar, erp:verificar-integridad) en instalar_linux_mac.sh, instalar_windows.bat y .gitlab-ci.yml, reemplazándolos por comandos oficiales de Laravel 12.
+  - Corregido docker/nginx/default.conf para enrutar /robots.txt dinámico a index.php (evitando 404 en producción), elevar client_max_body_size a 64M (instaladores hasta 50 MB) y preservar X-Content-Type-Options: nosniff en /storage/ y /build/.
+  - Actualizados docker/Dockerfile (directorio storage/app/private/programas + symlink public/storage), docker-compose.prod.yml, README.md, X-leeme.txt y z-leer.txt.
+  - Compuerta final verificada: php -l global (0 errores), config/route/view:cache (exit 0), cero CDNs externos, npm run build limpio y php artisan test -> 69 passed (623 assertions).
+================================================================================

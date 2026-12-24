@@ -1,0 +1,75 @@
+# ==============================================================================
+# Dockerfile.render — Contenedor único y compacto para Render.com (SQLite WAL)
+# Combina Nginx + PHP 8.3-FPM + Worker de colas + Scheduler (opcionales)
+# Sin base de datos ni servicios externos requeridos
+# ==============================================================================
+
+# Etapa 1: Compilación de assets locales (Tailwind v4 + Vite 7, cero CDN)
+FROM node:22-alpine AS assets
+WORKDIR /build
+COPY package.json package-lock.json vite.config.js ./
+RUN npm ci --no-audit --no-fund
+COPY resources ./resources
+COPY public ./public
+RUN npm run build
+
+# Etapa 2: Runtime único compacto Nginx + PHP 8.3-FPM + SQLite WAL
+FROM php:8.3-fpm-alpine AS runtime
+WORKDIR /var/www/html
+
+RUN apk add --no-cache \
+    bash \
+    curl \
+    freetype-dev \
+    icu-dev \
+    libjpeg-turbo-dev \
+    libpng-dev \
+    libsodium-dev \
+    libzip-dev \
+    nginx \
+    oniguruma-dev \
+    sqlite \
+    tzdata \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+        bcmath \
+        gd \
+        intl \
+        mbstring \
+        opcache \
+        pcntl \
+        sodium \
+        zip \
+    && php -m | grep -qi pdo_sqlite \
+    && rm -rf /var/cache/apk/* /tmp/*
+
+ENV TZ=America/Caracas
+
+# Composer oficial para instalar dependencias de producción
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts
+
+COPY . .
+COPY --from=assets /build/public/build ./public/build
+COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/99-plataforma-opcache.ini
+COPY docker/render/nginx.conf.template /etc/nginx/templates/render-default.conf.template
+COPY docker/render/entrypoint.sh /usr/local/bin/render-entrypoint.sh
+
+# Configuración PHP-FPM para Render: heredar variables de entorno y enviar logs a stderr
+RUN printf "[global]\nerror_log = /proc/self/fd/2\n\n[www]\nclear_env = no\naccess.log = /proc/self/fd/1\ncatch_workers_output = yes\ndecorate_workers_output = no\n" \
+    > /usr/local/etc/php-fpm.d/zz-render.conf \
+    && chmod +x /usr/local/bin/render-entrypoint.sh \
+    && composer dump-autoload --optimize --no-dev \
+    && mkdir -p storage/database storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/public storage/app/private/programas bootstrap/cache /run/nginx /etc/nginx/http.d \
+    && ln -sfn /var/www/html/storage/app/public /var/www/html/public/storage \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R 775 storage bootstrap/cache
+
+EXPOSE 10000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT:-10000}/up" >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/local/bin/render-entrypoint.sh"]

@@ -1,179 +1,179 @@
 <?php
 
-use App\Livewire\Admin\ConsolaSuperAdmin;
+use App\Http\Controllers\AcademiaController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BlogController;
+use App\Http\Controllers\CanalPublicoController;
+use App\Http\Controllers\InicioPublicoController;
+use App\Http\Controllers\PaginaDinamicaController;
+use App\Http\Controllers\PagoPaypalController;
+use App\Http\Controllers\PortafolioController;
+use App\Http\Controllers\ProgramaPublicoController;
+use App\Http\Controllers\SeoController;
+use App\Http\Controllers\VerificacionCorreoController;
+use App\Livewire\Academia\AulaVirtual;
+use App\Livewire\Admin\BitacoraAuditoria;
+use App\Livewire\Admin\BlocNotasPrivado;
 use App\Livewire\Admin\Dashboard;
-use App\Livewire\Admin\GestionCategorias;
-use App\Livewire\Admin\GestionCobranzas;
-use App\Livewire\Admin\GestionCompras;
-use App\Livewire\Admin\GestionContabilidad;
-use App\Livewire\Admin\GestionCotizaciones;
-use App\Livewire\Admin\GestionEmpresa;
-use App\Livewire\Admin\GestionFacturas;
-use App\Livewire\Admin\LibrosFiscales;
-use App\Livewire\Admin\GestionInventario;
-use App\Livewire\Admin\GestionMonedas;
-use App\Livewire\Admin\GestionNomina;
-use App\Livewire\Admin\GestionPeriodosFiscales;
-use App\Livewire\Admin\GestionPrecios;
-use App\Livewire\Admin\GestionProductos;
-use App\Livewire\Admin\GestionProveedores;
-use App\Livewire\Admin\GestionSucursales;
-use App\Livewire\Admin\GestionTomasInventario;
-use App\Livewire\Admin\GestionTraslados;
+use App\Livewire\Admin\EditorPagina;
+use App\Livewire\Admin\ExploradorCms;
+use App\Livewire\Admin\GestionBlog;
+use App\Livewire\Admin\GestionCanal;
+use App\Livewire\Admin\GestionComunicaciones;
+use App\Livewire\Admin\GestionConfiguracionSitio;
+use App\Livewire\Admin\GestionCursos;
+use App\Livewire\Admin\GestionPagos;
+use App\Livewire\Admin\GestionPortafolio;
+use App\Livewire\Admin\GestionProgramas;
 use App\Livewire\Admin\GestionUsuarios;
-use App\Livewire\Admin\GestionVendedoresCajas;
-use App\Livewire\Admin\PanelCarpetas;
-use App\Livewire\Admin\VisorAuditoria;
 use App\Livewire\Auth\Login;
-use App\Livewire\Auth\LoginSecretoSuperAdmin;
-use App\Livewire\PuntoVenta;
-use App\Livewire\Restaurante\MonitorCocina;
-use App\Livewire\Restaurante\PosRestaurante;
-use App\Livewire\Restaurante\ProduccionCocina;
-use App\Models\ConfiguracionSistema;
-use App\Services\ServicioBaseDatos;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use App\Livewire\Auth\OlvideContrasena;
+use App\Livewire\Auth\Registro;
+use App\Livewire\Auth\RestablecerContrasena;
+use App\Livewire\Cuenta\PerfilUsuario;
+use App\Livewire\Publico\GaleriaCanal;
+use App\Livewire\Publico\ListaBlog;
 use Illuminate\Support\Facades\Route;
 
-// Rutas Públicas: Bienvenida, Guía de Instalación y Autenticación
-Route::get('/', function () {
-    if (Auth::check()) {
-        $user = Auth::user();
-        if ($user->esSuperAdmin()) {
-            return redirect()->route('admin.carpetas');
-        }
-        return redirect()->route('admin.dashboard');
-    }
-    return view('welcome');
-})->name('home');
+// Rutas Públicas Principales
+Route::get('/', [InicioPublicoController::class, 'inicio'])->name('inicio');
+Route::get('/buscar', [InicioPublicoController::class, 'buscar'])
+    ->middleware('throttle:30,1')
+    ->name('buscar');
 
-Route::get('/welcome', function () {
-    return view('welcome');
-})->name('welcome');
+// Portafolio Profesional y Servicios (Fase 3)
+Route::get('/portafolio', [PortafolioController::class, 'index'])->name('portafolio.index');
+Route::get('/portafolio/{slug}', [PortafolioController::class, 'mostrar'])->name('portafolio.mostrar');
 
-// Acceso Secreto Maestro para Super Administrador (Usuario0)
-// Completamente invisible para usuarios ordinarios y solo accesible por URL directa
-Route::get('/root0', LoginSecretoSuperAdmin::class)->name('superadmin.root0');
-Route::get('/sec/{codigo}', LoginSecretoSuperAdmin::class)->name('superadmin.secreto');
+// Hub de Distribución de Programas y Descargas Seguras (Fase 3)
+Route::get('/programas', [ProgramaPublicoController::class, 'index'])->name('programas.index');
+Route::get('/programas/{slug}', [ProgramaPublicoController::class, 'mostrar'])->name('programas.mostrar');
+Route::get('/programas/{slug}/descargar/{versionId?}', [ProgramaPublicoController::class, 'descargar'])
+    ->whereNumber('versionId')
+    ->name('programas.descargar');
 
-Route::get('/login', Login::class)->name('login')->middleware('guest');
+// Academia LMS, Rutas de Aprendizaje, Aula Virtual y Verificador de Certificados (Fase 4)
+Route::get('/cursos', [AcademiaController::class, 'index'])->name('cursos.index');
+Route::get('/cursos/{slug}', [AcademiaController::class, 'mostrar'])->name('cursos.mostrar');
+Route::post('/cursos/{slug}/inscribir', [AcademiaController::class, 'inscribir'])
+    ->middleware('auth')
+    ->name('cursos.inscribir');
+Route::get('/rutas', [AcademiaController::class, 'rutas'])->name('rutas.index');
+Route::get('/aula/{curso}/{leccion?}', AulaVirtual::class)
+    ->middleware('auth')
+    ->name('aula.ver');
+Route::get('/certificados/{codigo}/pdf', [AcademiaController::class, 'descargarCertificadoPdf'])
+    ->middleware('throttle:20,1')
+    ->name('certificados.pdf');
+Route::get('/certificados/{codigo}', [AcademiaController::class, 'verificarCertificado'])
+    ->middleware('throttle:20,1')
+    ->name('certificados.verificar');
 
-// Cierre de Sesión Seguro
-Route::post('/logout', function () {
-    Auth::logout();
-    session()->invalidate();
-    session()->regenerateToken();
-    return redirect()->route('login');
-})->name('logout')->middleware('auth');
+// Blog Técnico Reactivo y Artículos (Fase 4)
+Route::get('/blog', ListaBlog::class)->name('blog.index');
+Route::get('/blog/{slug}', [BlogController::class, 'mostrar'])->name('blog.mostrar');
 
-// Rutas Protegidas del ERP (Verificación de Autenticación)
-Route::middleware('auth')->group(function () {
+// Canal y Comunidad (Fase 4)
+Route::get('/canal', GaleriaCanal::class)->name('canal.index');
+Route::get('/canal/{slug}', [CanalPublicoController::class, 'mostrar'])->name('canal.mostrar');
 
-    // 0. Tablero Principal y Dashboard de Control
-    Route::get('/admin/dashboard', Dashboard::class)->name('admin.dashboard');
+// Donaciones y Pagos con PayPal / Tarjetas (REST API v2 + JS SDK)
+Route::get('/donar', [PagoPaypalController::class, 'donar'])->name('pagos.donar');
+Route::post('/pagos/paypal/crear-orden', [PagoPaypalController::class, 'crearOrden'])
+    ->middleware('throttle:20,1')
+    ->name('pagos.paypal.crear-orden');
+Route::post('/pagos/paypal/capturar-orden', [PagoPaypalController::class, 'capturarOrden'])
+    ->middleware('throttle:20,1')
+    ->name('pagos.paypal.capturar-orden');
+Route::get('/pagos/recibo/{referencia}', [PagoPaypalController::class, 'recibo'])
+    ->name('pagos.recibo');
 
-    // 1. Panel Maestro de Carpetas y Permisos
-    Route::get('/admin/carpetas', PanelCarpetas::class)->name('admin.carpetas');
-
-    // 2. Gestión de Usuarios y Accesos
-    Route::get('/admin/usuarios', GestionUsuarios::class)->name('admin.usuarios');
-
-    // 3. Categorías de Productos
-    Route::get('/admin/categorias', GestionCategorias::class)->name('admin.categorias');
-
-    // 4. Catálogo de Productos
-    Route::get('/admin/productos', GestionProductos::class)->name('admin.productos');
-
-    // 5. Lista de Precios, Costos y Márgenes (Nivel Saint / A2)
-    Route::get('/admin/precios', GestionPrecios::class)->name('admin.precios');
-
-    // 6. Multimoneda y Tasas de Cambio
-    Route::get('/admin/monedas', GestionMonedas::class)->name('admin.monedas');
-
-    // 6.1. Proveedores y Suplidores
-    Route::get('/admin/proveedores', GestionProveedores::class)->name('admin.proveedores');
-
-    // 6.2. Compras y Cuentas por Pagar (CxP)
-    Route::get('/admin/compras', GestionCompras::class)->name('admin.compras');
-
-    // 6.3. Cobranzas y Cuentas por Cobrar (CxC)
-    Route::get('/admin/cobranzas', GestionCobranzas::class)->name('admin.cobranzas');
-
-    // 6.4. Presupuestos y Cotizaciones Comerciales
-    Route::get('/admin/cotizaciones', GestionCotizaciones::class)->name('admin.cotizaciones');
-
-    // 7. Control de Inventario, Depósitos y Kárdex
-    Route::get('/admin/inventario', GestionInventario::class)->name('admin.inventario');
-
-    // 7.1. Manejo de Sucursales y Tiendas (Red Multisucursal)
-    Route::get('/admin/sucursales', GestionSucursales::class)->name('admin.sucursales');
-
-    // 7.2. Traslados entre Depósitos / Sucursales
-    Route::get('/admin/traslados', GestionTraslados::class)->name('admin.traslados');
-
-    // 7.3. Tomas de Inventario Físico y Conteo Cíclico
-    Route::get('/admin/tomas-inventario', GestionTomasInventario::class)->name('admin.tomas_inventario');
-
-    // 8. Contabilidad Automatizada, Libro Diario y Auditoría
-    Route::get('/admin/contabilidad', GestionContabilidad::class)->name('admin.contabilidad');
-
-    // 8.1. Períodos Fiscales y Cierre Contable
-    Route::get('/admin/periodos-fiscales', GestionPeriodosFiscales::class)->name('admin.periodos_fiscales');
-
-    // 8.2. Visor Forense de Auditoría del Sistema (Logs y Trazabilidad)
-    Route::get('/admin/auditoria', VisorAuditoria::class)->name('admin.auditoria');
-
-    // 9. Nómina y Recursos Humanos
-    Route::get('/admin/nomina', GestionNomina::class)->name('admin.nomina');
-
-    // 10. Punto de Venta (POS) y Facturación Fiscal
-    Route::get('/pos', PuntoVenta::class)->name('pos');
-
-    // 10.1. Módulo Gastronómico / Restaurante: Salón, Mesas y Comandas
-    Route::get('/restaurante/mesas', PosRestaurante::class)->name('pos.restaurante');
-
-    // 10.2. Monitor de Cocina y Despacho en Vivo (KDS)
-    Route::get('/restaurante/kds', MonitorCocina::class)->name('cocina.monitor');
-
-    // 10.3. Producción de Cocina, Reporte de Platillos y Control de Recetas
-    Route::get('/restaurante/produccion', ProduccionCocina::class)->name('cocina.produccion');
-
-    // 11. Consulta y Visualización de Facturas del Día e Historial
-    Route::get('/admin/facturas', GestionFacturas::class)->name('admin.facturas');
-
-    // 11.1. Libros Fiscales Reglamentarios SENIAT (Ventas, Compras y Retenciones)
-    Route::get('/admin/libros-fiscales', LibrosFiscales::class)->name('admin.libros_fiscales');
-
-    // 12. Vendedores y Cajas (Asignación comercial y Terminales)
-    Route::get('/admin/vendedores-cajas', GestionVendedoresCajas::class)->name('admin.vendedores_cajas');
-
-    // 13. Configuración de Empresa, Logo y Membrete Fiscal
-    Route::get('/admin/empresa', GestionEmpresa::class)->name('admin.empresa');
-
-    // 13. Consola Maestra de Super Administrador (Kill Switch, Licencias y Cuota)
-    Route::get('/admin/super-root', ConsolaSuperAdmin::class)->name('admin.super_root');
-
-    // 14. Ajuste Manual de Almacenamiento Hosting (MB)
-    Route::post('/admin/ajustar-almacenamiento', function (Request $request) {
-        $usuario = $request->user();
-        if (!$usuario || !$usuario->esSuperAdmin()) {
-            abort(403, 'Acceso denegado: Se requieren privilegios de Super Administrador.');
-        }
-
-        $request->validate(['cuota_mb' => 'required|numeric|min:10|max:1048576']);
-        ServicioBaseDatos::actualizarCuotaManual((float) $request->input('cuota_mb'));
-        return back()->with('mensaje_almacenamiento', 'Cuota de almacenamiento actualizada correctamente.');
-    })->name('admin.ajustar_almacenamiento');
+// Autenticación Pública
+Route::middleware('guest')->group(function () {
+    Route::get('/ingresar', Login::class)->name('login');
+    Route::get('/registro', Registro::class)->name('registro');
+    Route::get('/olvide-contrasena', OlvideContrasena::class)->name('password.request');
+    Route::get('/restablecer-contrasena/{token}', RestablecerContrasena::class)->name('password.reset');
 });
 
-// Captura dinámica para códigos secretos de URL definidos por el Super Administrador
-Route::get('/{codigo_secreto}', function (string $codigo_secreto) {
-    // Si coincide con el código secreto activo o default
-    $config = ConfiguracionSistema::obtener();
-    $codigoValido = $config->codigo_secreto_acceso ?: 'root0';
-    if ($codigo_secreto === $codigoValido || $codigo_secreto === 'root0') {
-        return redirect()->route('superadmin.secreto', ['codigo' => $codigo_secreto]);
-    }
-    abort(404);
-})->where('codigo_secreto', '[a-zA-Z0-9_\-]+');
+Route::get('/verificar-correo/{id}/{hash}', [VerificacionCorreoController::class, 'verificar'])
+    ->whereNumber('id')
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('verificacion.verificar');
+
+Route::post('/salir', [AuthController::class, 'cerrarSesion'])
+    ->middleware('auth')
+    ->name('logout');
+
+// Área de Cuenta Autenticada (Todos los roles)
+Route::middleware('auth')->group(function () {
+    Route::get('/mi-cuenta', PerfilUsuario::class)->name('cuenta.perfil');
+});
+
+// Panel Administrativo (Protegido por RBAC granular con VerificarPermisoRuta)
+Route::prefix('admin')->name('admin.')->middleware(['auth'])->group(function () {
+    Route::get('/', Dashboard::class)
+        ->middleware('permiso:dashboard.ver')
+        ->name('dashboard');
+
+    Route::get('/explorador', ExploradorCms::class)
+        ->middleware('permiso:explorador.ver')
+        ->name('explorador');
+
+    Route::get('/paginas/{pagina}/editar', EditorPagina::class)
+        ->middleware('permiso:explorador.gestionar')
+        ->name('paginas.editar');
+
+    Route::get('/portafolio', GestionPortafolio::class)
+        ->middleware('permiso:portafolio.ver')
+        ->name('portafolio');
+
+    Route::get('/programas', GestionProgramas::class)
+        ->middleware('permiso:programas.ver')
+        ->name('programas');
+
+    Route::get('/cursos', GestionCursos::class)
+        ->middleware('permiso:cursos.ver')
+        ->name('cursos');
+
+    Route::get('/blog', GestionBlog::class)
+        ->middleware('permiso:blog.ver')
+        ->name('blog');
+
+    Route::get('/canal', GestionCanal::class)
+        ->middleware('permiso:canal.ver')
+        ->name('canal');
+
+    Route::get('/usuarios', GestionUsuarios::class)
+        ->middleware('permiso:usuarios.ver')
+        ->name('usuarios');
+
+    Route::get('/auditoria', BitacoraAuditoria::class)
+        ->middleware('permiso:usuarios.ver')
+        ->name('auditoria');
+
+    Route::get('/comunicaciones', GestionComunicaciones::class)
+        ->middleware('permiso:rol:super_admin')
+        ->name('comunicaciones');
+
+    Route::get('/configuracion', GestionConfiguracionSitio::class)
+        ->middleware('permiso:configuracion.ver')
+        ->name('configuracion');
+
+    Route::get('/pagos', GestionPagos::class)
+        ->middleware('permiso:configuracion.ver')
+        ->name('pagos');
+
+    Route::get('/notas-privadas', BlocNotasPrivado::class)
+        ->middleware('permiso:rol:super_admin')
+        ->name('notas-privadas');
+});
+
+// SEO Técnico (Sitemap XML y Robots TXT dinámicos)
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
+Route::get('/robots.txt', [SeoController::class, 'robots'])->name('seo.robots');
+
+// Renderizador Dinámico del CMS (Carpetas recursivas y Páginas por ruta_completa)
+Route::get('/{ruta}', [PaginaDinamicaController::class, 'resolver'])
+    ->where('ruta', '^(?!api(?:/|$)|livewire(?:/|$)|storage(?:/|$)|build(?:/|$)|up$).*$')
+    ->name('cms.resolver');

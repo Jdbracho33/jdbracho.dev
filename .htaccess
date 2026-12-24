@@ -1,0 +1,27 @@
+# ==============================================================================
+# Defensa en profundidad Apache en la raíz del proyecto
+# El DocumentRoot de producción DEBE apuntar exclusivamente a /public.
+# Si un servidor Apache apuntara accidentalmente a la raíz, estas reglas bloquean
+# el acceso directo a almacenamiento privado y archivos sensibles.
+# ==============================================================================
+Options -Indexes -ExecCGI
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquear dotfiles/directorios ocultos (excepto .well-known), carpetas internas y ficheros de configuración
+    RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+    RewriteRule ^(app|bootstrap|config|database|docker|docs|resources|routes|storage|tests|vendor)(/.*)?$ - [F,L,NC]
+    RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|artisan|phpunit\.xml|vite\.config\.js|docker-compose.*\.yml|.*\.md)$ - [F,L,NC]
+    RewriteRule \.(env|sqlite|sqlite3|sql|key|pem|log|bak)$ - [F,L,NC]
+</IfModule>
+
+<FilesMatch "(^\.env|\.sqlite3?$|\.sql$|\.key$|\.pem$|\.log$|\.bak$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

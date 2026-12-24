@@ -1,0 +1,102 @@
+# ==============================================================================
+# Pipeline CI/CD Oficial — Plataforma Web Integral Todo-en-Uno
+# Stack: PHP 8.3 | Laravel 12 | Livewire 3 | Tailwind CSS v4 (Vite) | MariaDB
+# ==============================================================================
+
+stages:
+  - calidad
+  - construccion
+  - verificacion
+
+variables:
+  COMPOSER_ALLOW_SUPERUSER: "1"
+  COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  MARIADB_ROOT_PASSWORD: "ci_erp_password"
+  MARIADB_DATABASE: "laravel_testing"
+
+# ------------------------------------------------------------------------------
+# 1. Validación estática de sintaxis PHP e higiene offline (cero CDNs en vistas)
+# ------------------------------------------------------------------------------
+sintaxis_php_y_higiene:
+  stage: calidad
+  image: php:8.3-cli
+  script:
+    - echo "Validando sintaxis PHP en todo el proyecto..."
+    - find app bootstrap config database routes tests -type f -name "*.php" -print0 | xargs -0 -n1 php -l
+    - echo "Verificando ausencia total de CDN externos en resources/views/..."
+    - |
+      if grep -rnE "https?://.*(fonts\.bunny\.net|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com|fonts\.googleapis\.com)" resources/views/; then
+        echo "ERROR: Se detectaron enlaces CDN externos en las vistas Blade."
+        exit 1
+      fi
+    - echo "Verificación de sintaxis PHP e higiene offline completada con éxito."
+
+# ------------------------------------------------------------------------------
+# 2. Compilación de assets frontend offline (Tailwind CSS v4 + Vite)
+# ------------------------------------------------------------------------------
+construir_frontend:
+  stage: construccion
+  image: node:22-alpine
+  cache:
+    key: "npm-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .npm/
+      - node_modules/
+  script:
+    - npm ci
+    - npm run build
+    - test -f public/build/manifest.json
+  artifacts:
+    paths:
+      - public/build/
+    expire_in: 1 hour
+
+# ------------------------------------------------------------------------------
+# 3. Dependencias PHP, route:cache, migraciones limpias, seeders y PHPUnit E2E
+# ------------------------------------------------------------------------------
+pruebas_y_migraciones:
+  stage: verificacion
+  image: php:8.3-cli
+  needs:
+    - job: sintaxis_php_y_higiene
+    - job: construir_frontend
+      artifacts: true
+  services:
+    - name: mariadb:10.11
+      alias: mariadb
+  cache:
+    key: "composer-$CI_COMMIT_REF_SLUG"
+    paths:
+      - .composer-cache/
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git unzip libzip-dev libicu-dev libonig-dev libxml2-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev default-mysql-client > /dev/null
+    - docker-php-ext-configure gd --with-freetype --with-jpeg > /dev/null
+    - docker-php-ext-install -j$(nproc) pdo_mysql mbstring xml bcmath zip intl gd > /dev/null
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+    - composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+    - cp .env.example .env
+    - php artisan key:generate --force
+  script:
+    # A) Verificación de caché de configuración, rutas y vistas (cero closures)
+    - echo "Verificando compilación de configuración, rutas y vistas..."
+    - php artisan config:cache
+    - php artisan route:cache
+    - php artisan view:cache
+    - php artisan config:clear
+    - php artisan route:clear
+    - php artisan view:clear
+
+    # B) Verificación de migraciones limpias + ProduccionSeeder
+    - echo "Verificando migraciones limpias con ProduccionSeeder..."
+    - mysql -h mariadb -u root -p"${MARIADB_ROOT_PASSWORD}" -e "CREATE DATABASE IF NOT EXISTS ci_produccion CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS ci_demo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE IF NOT EXISTS laravel_testing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+    - DB_CONNECTION=mysql DB_HOST=mariadb DB_PORT=3306 DB_DATABASE=ci_produccion DB_USERNAME=root DB_PASSWORD="${MARIADB_ROOT_PASSWORD}" php artisan migrate:fresh --force
+    - DB_CONNECTION=mysql DB_HOST=mariadb DB_PORT=3306 DB_DATABASE=ci_produccion DB_USERNAME=root DB_PASSWORD="${MARIADB_ROOT_PASSWORD}" php artisan db:seed --class=ProduccionSeeder --force
+
+    # C) Verificación de migraciones limpias + DatabaseSeeder completo
+    - echo "Verificando migraciones limpias con DatabaseSeeder..."
+    - DB_CONNECTION=mysql DB_HOST=mariadb DB_PORT=3306 DB_DATABASE=ci_demo DB_USERNAME=root DB_PASSWORD="${MARIADB_ROOT_PASSWORD}" php artisan migrate:fresh --seed --force
+
+    # D) Suite completa PHPUnit (Unit + Feature E2E contra MariaDB real)
+    - echo "Ejecutando suite completa php artisan test..."
+    - DB_CONNECTION=mysql DB_HOST=mariadb DB_PORT=3306 DB_DATABASE=laravel_testing DB_USERNAME=root DB_PASSWORD="${MARIADB_ROOT_PASSWORD}" php artisan test

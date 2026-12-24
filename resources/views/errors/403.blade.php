@@ -1,29 +1,49 @@
 <!DOCTYPE html>
-<html lang="es" class="h-full bg-slate-950 text-slate-100">
+<html lang="es" class="h-full">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>403 - Acceso Restringido | ERP</title>
+    <title>403 · Acceso restringido</title>
+    @php
+        $faviconErr = null;
+        try { $faviconErr = \App\Models\ConfiguracionSitio::obtener()->urlFaviconVersionada(); } catch (\Throwable) {}
+    @endphp
+    @if($faviconErr)
+        <link rel="icon" href="{{ $faviconErr }}">
+        <link rel="shortcut icon" href="{{ $faviconErr }}">
+    @endif
+    <script>
+        (function () {
+            try {
+                const t = localStorage.getItem('plataforma_tema') || 'sistema';
+                const d = t === 'dark' || (t === 'sistema' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', d);
+                document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light');
+            } catch (e) {}
+        })();
+    </script>
     @vite(['resources/css/app.css'])
 </head>
-<body class="h-full flex items-center justify-center p-6 font-sans">
-    <div class="max-w-md w-full text-center space-y-6 bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-2xl">
-        <div class="inline-flex p-4 bg-rose-950/60 text-rose-400 rounded-3xl border border-rose-800 text-4xl shadow-inner">
-            🔒
+<body class="h-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6 font-sans">
+    <div class="max-w-md w-full text-center space-y-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 rounded-3xl shadow-xl">
+        <div class="inline-flex w-14 h-14 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 font-black text-xl">
+            403
         </div>
         <div class="space-y-2">
-            <h1 class="text-3xl font-black text-white tracking-tight">403 - Acceso Restringido</h1>
-            <p class="text-xs text-slate-400">
-                No cuentas con los permisos o privilegios necesarios para acceder a este módulo. Si consideras que se trata de un error, solicita acceso al Administrador Maestro.
+            <h1 class="text-2xl font-black tracking-tight">Acceso restringido</h1>
+            <p class="text-sm text-slate-600 dark:text-slate-400">
+                No cuentas con los permisos necesarios para acceder a esta sección de la plataforma.
             </p>
         </div>
-        <div class="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
-            <a href="{{ route('pos') }}" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition shadow-lg shadow-indigo-600/30">
-                Ir al Punto de Venta (POS)
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+            <a href="{{ route('inicio') }}" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition">
+                Volver al inicio
             </a>
-            <a href="{{ route('admin.dashboard') }}" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition border border-slate-700">
-                Tablero / Dashboard
-            </a>
+            @auth
+                <a href="{{ route('cuenta.perfil') }}" class="px-5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold rounded-xl text-xs transition">
+                    Mi cuenta
+                </a>
+            @endauth
         </div>
     </div>
 </body>

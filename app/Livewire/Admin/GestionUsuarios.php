@@ -2,732 +2,543 @@
 
 namespace App\Livewire\Admin;
 
-use App\Models\BitacoraAuditoria;
-use App\Models\Caja;
-use App\Models\ConfiguracionSistema;
-use App\Models\Deposito;
+use App\Mail\BienvenidaUsuarioMail;
+use App\Models\Permiso;
 use App\Models\Rol;
 use App\Models\Usuario;
-use App\Models\Vendedor;
+use App\Services\ServicioAuditoria;
+use App\Services\ServicioCorreoPlataforma;
+use App\Traits\ConOrdenamientoTabla;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\Rule;
 use Livewire\Component;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Livewire\WithPagination;
 
-#[Layout('components.layouts.app')]
+#[Layout('components.layouts.admin', ['titulo' => 'Usuarios y Roles (RBAC)', 'moduloActivo' => 'usuarios'])]
 class GestionUsuarios extends Component
 {
-    // Búsqueda
+    use ConOrdenamientoTabla;
+    use WithPagination;
+
+    public string $pestana = 'usuarios';
+
     public string $busqueda = '';
 
-    // Modal de Creación / Edición
-    public bool $mostrarModal = false;
+    public string $filtroRol = '';
+
+    public string $filtroEstado = '';
+
+    // Modal de creación / edición de usuario
+    public bool $mostrarModalUsuario = false;
+
     #[Locked]
     public ?int $usuarioIdEdicion = null;
 
-    #[Rule('required|min:3|max:100', message: 'El nombre debe tener al menos 3 caracteres.')]
     public string $nombre = '';
 
-    public string $cedula = '';
-    public string $telefono = '';
-    public string $direccion = '';
-
-    #[Rule('required|email|max:150', message: 'Ingrese un correo electrónico válido.')]
     public string $email = '';
+
+    public string $telefono = '';
+
+    public string $titulo_profesional = '';
 
     public string $password = '';
 
-    #[Rule('required|exists:roles,id', message: 'Debe seleccionar un rol válido.')]
-    public int $rol_id = 2;
+    public int $rol_id = 0;
 
     public bool $activo = true;
 
-    // PIN de Autorización de Supervisor (4 - 6 dígitos)
-    public string $pin_autorizacion = '';
+    public bool $enviar_bienvenida = true;
 
-    // Modal de Permisos Granulares y Excepciones Individuales
-    public bool $mostrarModalPermisos = false;
+    // Gestión de matriz de permisos por rol
     #[Locked]
-    public ?int $usuarioPermisosId = null;
-    public ?Usuario $usuarioPermisos = null;
-    public array $permisosExcepciones = [];
+    public ?int $rolSeleccionadoId = null;
 
-    // Vinculación Comercial: Vendedor
-    public bool $registrarComoVendedor = true;
-    public string $vendedorCodigo = '';
-    public float $vendedorComision = 0.00;
-
-    // Vinculación Comercial: Caja
-    public bool $asignarCaja = true;
-    public string $modoCaja = 'existente'; // 'existente' o 'nueva'
-    public ?int $cajaIdAsignada = null;
-    public string $nuevaCajaCodigo = '';
-    public string $nuevaCajaNombre = '';
-    public ?int $nuevaCajaDepositoId = null;
+    /** @var array<int> */
+    public array $permisosRolSeleccionado = [];
 
     public function mount(): void
     {
-        // Solo el Administrador o usuarios con permiso pueden entrar
-        if (!Auth::user()->tieneRol('Administrador') && !Auth::user()->tienePermiso('usuarios.revisar')) {
-            $this->redirectRoute('pos', navigate: true);
-            return;
-        }
+        $rolEditor = Rol::query()->where('clave', Rol::CLAVE_EDITOR_INSTRUCTOR)->first()
+            ?? Rol::query()->orderBy('id')->first();
 
-        $primerRol = Rol::first();
-        if ($primerRol) {
-            $this->rol_id = $primerRol->id;
+        if ($rolEditor) {
+            $this->seleccionarRol($rolEditor->id);
         }
+    }
 
-        try {
-            Usuario::asegurarColumnaDesactivadoEn();
-            Caja::asegurarTablaExiste();
-            Vendedor::asegurarTablaExiste();
-        } catch (\Throwable $e) {
-            // Tolerante
+    protected function columnasOrdenables(): array
+    {
+        return [
+            'nombre' => 'usuarios.nombre',
+            'email' => 'usuarios.email',
+            'activo' => 'usuarios.activo',
+            'created_at' => 'usuarios.created_at',
+        ];
+    }
+
+    public function updatedBusqueda(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFiltroRol(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedFiltroEstado(): void
+    {
+        $this->resetPage();
+    }
+
+    public function cambiarPestana(string $pestana): void
+    {
+        if (in_array($pestana, ['usuarios', 'roles'], true)) {
+            $this->pestana = $pestana;
         }
     }
 
     public function abrirModalCrear(): void
     {
-        $this->reset([
-            'nombre',
-            'cedula',
-            'email',
-            'telefono',
-            'direccion',
-            'password',
-            'usuarioIdEdicion',
-        ]);
+        $this->autorizar('usuarios.gestionar');
+
+        $this->resetValidation();
+        $this->usuarioIdEdicion = null;
+        $this->nombre = '';
+        $this->email = '';
+        $this->telefono = '';
+        $this->titulo_profesional = '';
+        $this->password = '';
         $this->activo = true;
-        $this->pin_autorizacion = '';
-        $this->rol_id = Rol::where('nombre', '!=', 'Administrador')->first()?->id ?? 1;
-
-        // Auto-generación de código de Vendedor sugerido
-        $this->registrarComoVendedor = true;
-        $this->vendedorComision = 0.00;
-        try {
-            Vendedor::asegurarTablaExiste();
-            $conteoVnd = (Vendedor::max('id') ?? 0) + 1;
-            $this->vendedorCodigo = 'VEN-' . str_pad((string) $conteoVnd, 3, '0', STR_PAD_LEFT);
-            while (Vendedor::where('codigo', $this->vendedorCodigo)->exists()) {
-                $conteoVnd++;
-                $this->vendedorCodigo = 'VEN-' . str_pad((string) $conteoVnd, 3, '0', STR_PAD_LEFT);
-            }
-        } catch (\Throwable $e) {
-            $this->vendedorCodigo = 'VEN-001';
-        }
-
-        // Configuración de Caja
-        $this->asignarCaja = true;
-        $this->modoCaja = 'existente';
-        try {
-            Caja::asegurarTablaExiste();
-            $cajaDef = Caja::where('activa', true)->first();
-            $this->cajaIdAsignada = $cajaDef?->id;
-
-            $conteoCja = (Caja::max('id') ?? 0) + 1;
-            $this->nuevaCajaCodigo = 'CAJA-' . str_pad((string) $conteoCja, 2, '0', STR_PAD_LEFT);
-            while (Caja::where('codigo', $this->nuevaCajaCodigo)->exists()) {
-                $conteoCja++;
-                $this->nuevaCajaCodigo = 'CAJA-' . str_pad((string) $conteoCja, 2, '0', STR_PAD_LEFT);
-            }
-            $this->nuevaCajaNombre = 'Caja ' . str_pad((string) $conteoCja, 2, '0', STR_PAD_LEFT);
-            $this->nuevaCajaDepositoId = Deposito::where('es_principal', true)->value('id') ?? Deposito::first()?->id;
-        } catch (\Throwable $e) {
-            $this->nuevaCajaCodigo = 'CAJA-01';
-            $this->nuevaCajaNombre = 'Caja 01';
-            $this->nuevaCajaDepositoId = null;
-        }
-
-        $this->mostrarModal = true;
+        $this->enviar_bienvenida = true;
+        $this->rol_id = (int) (Rol::query()->where('clave', Rol::CLAVE_CLIENTE_ESTUDIANTE)->value('id') ?? Rol::query()->value('id') ?? 0);
+        $this->mostrarModalUsuario = true;
     }
 
-    public function buscarPorCedula(): void
+    public function abrirModalEditar(int $usuarioId): void
     {
-        $cedulaLimpia = trim($this->cedula);
-        if ($cedulaLimpia === '') return;
+        $this->autorizar('usuarios.gestionar');
 
-        $existente = Usuario::where('cedula', $cedulaLimpia)->first();
-        if ($existente && (!$this->usuarioIdEdicion || $this->usuarioIdEdicion !== $existente->id)) {
-            $this->dispatch('alerta', [
-                'tipo' => 'warning',
-                'mensaje' => "Atención: Ya existe un usuario con la cédula {$cedulaLimpia}: {$existente->nombre} ({$existente->email})",
-            ]);
-        }
-    }
+        $usuario = Usuario::query()->with(['roles.permisos', 'permisosDirectos'])->findOrFail($usuarioId);
 
-    public function abrirModalEditar(int $id): void
-    {
-        $usuario = Usuario::with('roles')->findOrFail($id);
+        /** @var Usuario $actor */
+        $actor = Auth::user();
+        $this->verificarAutorizacionSobreUsuarioObjetivo($actor, $usuario);
 
+        $this->resetValidation();
         $this->usuarioIdEdicion = $usuario->id;
         $this->nombre = $usuario->nombre;
-        $this->cedula = $usuario->cedula ?? '';
         $this->email = $usuario->email;
-        $this->telefono = $usuario->telefono ?? '';
-        $this->direccion = $usuario->direccion ?? '';
-        $this->password = ''; // Vacía para no sobreescribir a menos que se ingrese una nueva
-        $this->pin_autorizacion = ''; // Vacío para no sobreescribir a menos que se ingrese uno nuevo
+        $this->telefono = (string) ($usuario->telefono ?? '');
+        $this->titulo_profesional = (string) ($usuario->titulo_profesional ?? '');
+        $this->password = '';
         $this->activo = (bool) $usuario->activo;
-        $this->rol_id = $usuario->roles->first()?->id ?? 1;
-
-        // Comprobar si ya tiene perfil de vendedor
-        try {
-            Vendedor::asegurarTablaExiste();
-            $vnd = Vendedor::where('usuario_id', $usuario->id)->first();
-            if ($vnd) {
-                $this->registrarComoVendedor = true;
-                $this->vendedorCodigo = $vnd->codigo;
-                $this->vendedorComision = (float) $vnd->comision_porcentaje;
-            } else {
-                $this->registrarComoVendedor = false;
-                $conteoVnd = (Vendedor::max('id') ?? 0) + 1;
-                $this->vendedorCodigo = 'VEN-' . str_pad((string) $conteoVnd, 3, '0', STR_PAD_LEFT);
-                $this->vendedorComision = 0.00;
-            }
-        } catch (\Throwable $e) {
-            $this->registrarComoVendedor = false;
-            $this->vendedorCodigo = 'VEN-001';
-            $this->vendedorComision = 0.00;
-        }
-
-        // Comprobar si tiene caja asignada
-        try {
-            Caja::asegurarTablaExiste();
-            $cja = Caja::where('usuario_id', $usuario->id)->first();
-            if ($cja) {
-                $this->asignarCaja = true;
-                $this->modoCaja = 'existente';
-                $this->cajaIdAsignada = $cja->id;
-            } else {
-                $this->asignarCaja = false;
-                $this->modoCaja = 'existente';
-                $this->cajaIdAsignada = Caja::where('activa', true)->first()?->id;
-            }
-
-            $conteoCja = (Caja::max('id') ?? 0) + 1;
-            $this->nuevaCajaCodigo = 'CAJA-' . str_pad((string) $conteoCja, 2, '0', STR_PAD_LEFT);
-            $this->nuevaCajaNombre = 'Caja ' . str_pad((string) $conteoCja, 2, '0', STR_PAD_LEFT);
-            $this->nuevaCajaDepositoId = Deposito::where('es_principal', true)->value('id') ?? Deposito::first()?->id;
-        } catch (\Throwable $e) {
-            $this->asignarCaja = false;
-            $this->cajaIdAsignada = null;
-        }
-
-        $this->mostrarModal = true;
+        $this->rol_id = (int) ($usuario->roles->first()?->id ?? 0);
+        $this->mostrarModalUsuario = true;
     }
 
     public function guardarUsuario(): void
     {
-        $operador = Auth::user();
-        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar') && !$operador->tienePermiso('usuarios.crear'))) {
-            abort(403, 'No posee permisos para crear o modificar usuarios.');
+        $this->autorizar('usuarios.gestionar');
+
+        $esEdicion = $this->usuarioIdEdicion !== null;
+        $this->email = Str::lower(trim($this->email));
+
+        $reglas = [
+            'nombre' => ['required', 'string', 'min:3', 'max:120'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:150',
+                Rule::unique('usuarios', 'email')->ignore($this->usuarioIdEdicion),
+            ],
+            'telefono' => ['nullable', 'string', 'max:30'],
+            'titulo_profesional' => ['nullable', 'string', 'max:120'],
+            'rol_id' => ['required', 'integer', 'exists:roles,id'],
+            'activo' => ['boolean'],
+            'password' => $esEdicion
+                ? ['nullable', 'string', 'min:8', 'max:128']
+                : ['required', 'string', 'min:8', 'max:128'],
+        ];
+
+        $datos = $this->validate($reglas, [
+            'nombre.required' => 'El nombre es obligatorio.',
+            'email.unique' => 'Ya existe otro usuario con este correo electrónico.',
+            'rol_id.exists' => 'Debes seleccionar un rol válido.',
+            'password.required' => 'Debes asignar una contraseña inicial de al menos 8 caracteres.',
+            'password.min' => 'La contraseña debe contener al menos 8 caracteres.',
+        ]);
+
+        /** @var Usuario $actor */
+        $actor = Auth::user();
+        $rolDestinoPrevio = Rol::query()->with('permisos')->findOrFail((int) $datos['rol_id']);
+
+        // Impedir escalada de privilegios: solo un Super Administrador puede asignar el rol Super Administrador
+        if ($rolDestinoPrevio->clave === Rol::CLAVE_SUPER_ADMIN && ! $actor->esSuperAdmin()) {
+            abort(403, 'Solo un Super Administrador puede asignar el rol Super Administrador.');
         }
 
-        $rolDestino = Rol::find($this->rol_id);
-        if ($rolDestino && $rolDestino->nombre === 'Super Administrador' && !$operador->esSuperAdmin()) {
-            abort(403, 'Escalada de privilegios rechazada: Únicamente el Super Administrador puede asignar el rol de Super Administrador.');
-        }
-
-        // Validar unicidad del email y cédula
-        if ($this->usuarioIdEdicion) {
-            $this->validate([
-                'nombre' => 'required|min:3|max:100',
-                'cedula' => 'nullable|min:4|max:30|unique:usuarios,cedula,' . $this->usuarioIdEdicion,
-                'email' => 'required|email|max:150|unique:usuarios,email,' . $this->usuarioIdEdicion,
-                'telefono' => 'nullable|max:50',
-                'direccion' => 'nullable|max:255',
-                'rol_id' => 'required|exists:roles,id',
-            ]);
-        } else {
-            // Validación estricta del límite de usuarios activos asignado por el distribuidor/SuperAdmin
-            if ($this->activo && !ConfiguracionSistema::puedeCrearMasUsuarios()) {
-                $limite = ConfiguracionSistema::limiteUsuarios();
-                $config = ConfiguracionSistema::obtener();
-                $tel = $config->distribuidor_telefono ?: ($config->telefono_soporte_licencia ?? 'Soporte Técnico');
-                $this->dispatch('alerta', [
-                    'tipo' => 'error',
-                    'mensaje' => "Ha alcanzado el cupo máximo de {$limite} usuarios activos permitidos por su licencia. Contacte a su distribuidor ({$config->distribuidor_nombre} - Tel: {$tel}) para ampliar su plan.",
-                ]);
-                return;
+        if (! $actor->esSuperAdmin()) {
+            if ($esEdicion && $this->usuarioIdEdicion === $actor->id) {
+                $rolActualActorId = (int) ($actor->roles()->value('roles.id') ?? 0);
+                if ($rolDestinoPrevio->id !== $rolActualActorId) {
+                    abort(403, 'No puedes cambiar tu propio rol.');
+                }
             }
 
-            $this->validate([
-                'nombre' => 'required|min:3|max:100',
-                'cedula' => 'nullable|min:4|max:30|unique:usuarios,cedula',
-                'email' => 'required|email|max:150|unique:usuarios,email',
-                'telefono' => 'nullable|max:50',
-                'direccion' => 'nullable|max:255',
-                'password' => 'required|min:6',
-                'rol_id' => 'required|exists:roles,id',
-            ]);
+            foreach ($rolDestinoPrevio->permisos as $permisoDestino) {
+                if (! $actor->tienePermiso($permisoDestino->clave)) {
+                    abort(403, 'No puedes asignar un rol con permisos superiores a los tuyos.');
+                }
+            }
         }
 
-        if ($this->usuarioIdEdicion) {
-            // Edición de usuario existente
-            $usuario = Usuario::findOrFail($this->usuarioIdEdicion);
-            
-            // Protección del Administrador Maestro
-            if ($usuario->email === 'Usuario0@usuario0.com' && !$this->activo) {
-                $this->dispatch('alerta', [
-                    'tipo' => 'error',
-                    'mensaje' => 'El Usuario Maestro no puede ser desactivado.',
-                ]);
-                return;
-            }
+        // Evitar auto-desactivación del usuario en sesión
+        if ($esEdicion && $this->usuarioIdEdicion === Auth::id() && ! $datos['activo']) {
+            $this->addError('activo', 'No puedes desactivar tu propia cuenta en sesión.');
 
-            // Reglas de negocio de cambio de estado (Activo <-> Inactivo)
-            if (!$usuario->activo && $this->activo) {
-                // Intento de reactivación: validar enfriamiento obligatorio de 10 días
-                if ($usuario->estaEnPeriodoDeEnfriamiento()) {
-                    $dias = $usuario->diasRestantesParaReactivar();
-                    $fecha = $usuario->fechaDisponibleReactivacion()?->format('d/m/Y h:i A');
-                    $this->dispatch('alerta', [
-                        'tipo' => 'error',
-                        'mensaje' => "Protección de Licencia: Este usuario fue desactivado recientemente y no puede reactivarse hasta cumplir 10 días continuos de enfriamiento ({$dias} días restantes, disponible el {$fecha}).",
-                    ]);
+            return;
+        }
+
+        $errorSuperAdmin = false;
+        $prohibidoPorRol = false;
+        $usuarioGuardado = null;
+
+        DB::transaction(function () use ($datos, $esEdicion, $actor, &$errorSuperAdmin, &$prohibidoPorRol, &$usuarioGuardado): void {
+            $usuarioActual = null;
+            // Proteger atómicamente con lockForUpdate que siempre exista al menos un Super Administrador activo
+            if ($esEdicion) {
+                $usuarioActual = Usuario::query()
+                    ->with(['roles.permisos', 'permisosDirectos'])
+                    ->lockForUpdate()
+                    ->findOrFail($this->usuarioIdEdicion);
+
+                if (! $this->puedeGestionarUsuarioObjetivo($actor, $usuarioActual)) {
+                    $prohibidoPorRol = true;
+
                     return;
                 }
 
-                // Validar cupo de usuarios activos
-                if (!ConfiguracionSistema::puedeCrearMasUsuarios()) {
-                    $limite = ConfiguracionSistema::limiteUsuarios();
-                    $config = ConfiguracionSistema::obtener();
-                    $tel = $config->distribuidor_telefono ?: ($config->telefono_soporte_licencia ?? 'Soporte Técnico');
-                    $this->dispatch('alerta', [
-                        'tipo' => 'error',
-                        'mensaje' => "Ha alcanzado el cupo máximo de {$limite} usuarios activos permitidos por su licencia. Contacte a su distribuidor ({$config->distribuidor_nombre} - Tel: {$tel}) para ampliar su plan.",
-                    ]);
+                $rolDestino = Rol::query()->findOrFail((int) $datos['rol_id']);
+                if ($usuarioActual->activo && $usuarioActual->esSuperAdmin() && ($rolDestino->clave !== Rol::CLAVE_SUPER_ADMIN || ! $datos['activo'])) {
+                    $superAdminsActivos = Usuario::query()
+                        ->where('activo', true)
+                        ->whereHas('roles', fn ($q) => $q->where('clave', Rol::CLAVE_SUPER_ADMIN))
+                        ->lockForUpdate()
+                        ->count();
+
+                    if ($superAdminsActivos <= 1) {
+                        $errorSuperAdmin = true;
+
+                        return;
+                    }
+                }
+            }
+
+            $atributos = [
+                'nombre' => trim($datos['nombre']),
+                'email' => Str::lower(trim($datos['email'])),
+                'telefono' => trim((string) ($datos['telefono'] ?? '')) !== '' ? trim((string) $datos['telefono']) : null,
+                'titulo_profesional' => trim((string) ($datos['titulo_profesional'] ?? '')) !== '' ? trim((string) $datos['titulo_profesional']) : null,
+                'activo' => (bool) $datos['activo'],
+            ];
+
+            $passwordCambiado = ! empty($datos['password']);
+            if ($passwordCambiado) {
+                $atributos['password'] = Hash::make($datos['password']);
+            }
+
+            if ($esEdicion && $usuarioActual instanceof Usuario) {
+                $usuario = $usuarioActual;
+                $usuario->update($atributos);
+                if ($passwordCambiado || ! $datos['activo']) {
+                    $usuario->forceFill(['remember_token' => Str::random(60)])->save();
+                    if ($usuario->id !== $actor->id) {
+                        $usuario->invalidarSesiones();
+                    }
+                }
+            } else {
+                $atributos['email_verificado_en'] = now();
+                $usuario = Usuario::query()->create($atributos);
+            }
+
+            $usuario->roles()->sync([(int) $datos['rol_id']]);
+            $usuarioGuardado = $usuario;
+        });
+
+        if ($prohibidoPorRol) {
+            abort(403, 'Solo un Super Administrador puede editar cuentas con rol Super Administrador.');
+        }
+
+        if ($errorSuperAdmin) {
+            $this->addError('rol_id', 'Debe permanecer al menos un Super Administrador activo en la plataforma.');
+
+            return;
+        }
+
+        if ($usuarioGuardado instanceof Usuario) {
+            if (! $esEdicion && $this->enviar_bienvenida && filter_var($usuarioGuardado->email, FILTER_VALIDATE_EMAIL)) {
+                ServicioCorreoPlataforma::despachar(
+                    $usuarioGuardado->email,
+                    new BienvenidaUsuarioMail($usuarioGuardado, $rolDestinoPrevio->nombre)
+                );
+            }
+
+            ServicioAuditoria::registrar(
+                $esEdicion ? 'usuario.actualizado' : 'usuario.creado',
+                ($esEdicion ? 'Actualizó' : 'Creó')." la cuenta {$usuarioGuardado->email} con rol {$rolDestinoPrevio->nombre}.",
+                Usuario::class,
+                $usuarioGuardado->id,
+                ['rol' => $rolDestinoPrevio->clave, 'activo' => (bool) $usuarioGuardado->activo]
+            );
+        }
+
+        $this->mostrarModalUsuario = false;
+        $this->usuarioIdEdicion = null;
+        $this->dispatch('alerta', mensaje: $esEdicion ? 'Usuario actualizado correctamente.' : 'Usuario creado correctamente.', tipo: 'success');
+    }
+
+    public function alternarEstadoUsuario(int $usuarioId): void
+    {
+        $this->autorizar('usuarios.gestionar');
+
+        if ($usuarioId === Auth::id()) {
+            $this->dispatch('alerta', mensaje: 'No puedes desactivar tu propia cuenta activa.', tipo: 'error');
+
+            return;
+        }
+
+        $bloqueadoUltimoSuperAdmin = false;
+        $prohibidoPorRol = false;
+        $nuevoEstado = false;
+        $emailAfectado = null;
+
+        /** @var Usuario $actor */
+        $actor = Auth::user();
+
+        DB::transaction(function () use ($usuarioId, $actor, &$bloqueadoUltimoSuperAdmin, &$prohibidoPorRol, &$nuevoEstado, &$emailAfectado): void {
+            $usuario = Usuario::query()->with(['roles.permisos', 'permisosDirectos'])->lockForUpdate()->findOrFail($usuarioId);
+            $emailAfectado = $usuario->email;
+
+            if (! $this->puedeGestionarUsuarioObjetivo($actor, $usuario)) {
+                $prohibidoPorRol = true;
+
+                return;
+            }
+
+            if ($usuario->activo && $usuario->esSuperAdmin()) {
+                $superAdminsActivos = Usuario::query()
+                    ->where('activo', true)
+                    ->whereHas('roles', fn ($q) => $q->where('clave', Rol::CLAVE_SUPER_ADMIN))
+                    ->lockForUpdate()
+                    ->count();
+
+                if ($superAdminsActivos <= 1) {
+                    $bloqueadoUltimoSuperAdmin = true;
+
                     return;
                 }
             }
-        }
 
-        $mensajeAccion = '';
-        DB::transaction(function () use (&$mensajeAccion) {
-            if ($this->usuarioIdEdicion) {
-                $usuario = Usuario::lockForUpdate()->findOrFail($this->usuarioIdEdicion);
-                $datosAnteriores = $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']);
-
-                if (!$usuario->activo && $this->activo) {
-                    $usuario->desactivado_en = null;
-                } elseif ($usuario->activo && !$this->activo) {
-                    $usuario->desactivado_en = now();
-                }
-
-                $usuario->nombre = $this->nombre;
-                $usuario->cedula = trim($this->cedula) ?: null;
-                $usuario->email = $this->email;
-                $usuario->telefono = trim($this->telefono) ?: null;
-                $usuario->direccion = trim($this->direccion) ?: null;
-                $usuario->activo = $this->activo;
-
-                if (trim($this->password) !== '') {
-                    $usuario->password = Hash::make($this->password);
-                }
-
-                if (trim($this->pin_autorizacion) !== '') {
-                    $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
-                }
-
-                $usuario->save();
-
-                // Sincronizar Rol
-                $usuario->roles()->sync([$this->rol_id]);
-
-                // Auditoría
-                BitacoraAuditoria::create([
-                    'usuario_id' => Auth::id(),
-                    'modulo' => 'USUARIOS',
-                    'accion' => 'EDITAR',
-                    'tabla' => 'usuarios',
-                    'registro_id' => $usuario->id,
-                    'datos_anteriores' => $datosAnteriores,
-                    'datos_nuevos' => $usuario->only(['nombre', 'cedula', 'email', 'telefono', 'direccion', 'activo']),
-                    'direccion_ip' => request()->ip(),
-                    'agente_usuario' => request()->userAgent(),
-                ]);
-
-                $mensajeAccion = "Usuario '{$usuario->nombre}' actualizado con éxito.";
-            } else {
-                // Creación de nuevo usuario
-                $usuario = Usuario::create([
-                    'nombre' => $this->nombre,
-                    'cedula' => trim($this->cedula) ?: null,
-                    'email' => $this->email,
-                    'telefono' => trim($this->telefono) ?: null,
-                    'direccion' => trim($this->direccion) ?: null,
-                    'password' => Hash::make($this->password),
-                    'activo' => $this->activo,
-                    'desactivado_en' => $this->activo ? null : now(),
-                    'email_verificado_en' => now(),
-                ]);
-
-                if (trim($this->pin_autorizacion) !== '') {
-                    $usuario->asignarPinAutorizacion(trim($this->pin_autorizacion));
-                }
-
-                $usuario->roles()->syncWithoutDetaching([$this->rol_id]);
-
-                // Auditoría
-                BitacoraAuditoria::create([
-                    'usuario_id' => Auth::id(),
-                    'modulo' => 'USUARIOS',
-                    'accion' => 'CREAR',
-                    'tabla' => 'usuarios',
-                    'registro_id' => $usuario->id,
-                    'datos_nuevos' => [
-                        'nombre' => $usuario->nombre,
-                        'cedula' => $usuario->cedula,
-                        'email' => $usuario->email,
-                        'telefono' => $usuario->telefono,
-                        'rol_id' => $this->rol_id,
-                    ],
-                    'direccion_ip' => request()->ip(),
-                    'agente_usuario' => request()->userAgent(),
-                ]);
-
-                $mensajeAccion = "Nuevo usuario '{$usuario->nombre}' creado con éxito.";
-            }
-
-            // 1. Procesar Registro / Actualización de Vendedor
-            try {
-                if ($this->registrarComoVendedor) {
-                    $codigoVen = strtoupper(trim($this->vendedorCodigo)) ?: ('VEN-' . str_pad((string) $usuario->id, 3, '0', STR_PAD_LEFT));
-                    $vendedor = Vendedor::where('usuario_id', $usuario->id)->first();
-                    if ($vendedor) {
-                        $vendedor->update([
-                            'codigo' => $codigoVen,
-                            'nombre' => $usuario->nombre,
-                            'cedula' => $usuario->cedula,
-                            'telefono' => $usuario->telefono,
-                            'email' => $usuario->email,
-                            'comision_porcentaje' => $this->vendedorComision,
-                            'activo' => $usuario->activo,
-                        ]);
-                    } else {
-                        $codigoVenFinal = $codigoVen;
-                        $c = 1;
-                        while (Vendedor::where('codigo', $codigoVenFinal)->exists()) {
-                            $codigoVenFinal = $codigoVen . '-' . $c;
-                            $c++;
-                        }
-                        Vendedor::create([
-                            'codigo' => $codigoVenFinal,
-                            'nombre' => $usuario->nombre,
-                            'cedula' => $usuario->cedula,
-                            'telefono' => $usuario->telefono,
-                            'email' => $usuario->email,
-                            'comision_porcentaje' => $this->vendedorComision,
-                            'activo' => $usuario->activo,
-                            'usuario_id' => $usuario->id,
-                        ]);
-                    }
-                }
-            } catch (\Throwable $e) {
-                Log::warning('Error asignando vendedor a usuario: ' . $e->getMessage());
-            }
-
-            // 2. Procesar Asignación / Creación de Caja
-            try {
-                if ($this->asignarCaja) {
-                    if ($this->modoCaja === 'existente' && $this->cajaIdAsignada) {
-                        // Desvincular cajas anteriores de este usuario
-                        Caja::where('usuario_id', $usuario->id)->where('id', '!=', $this->cajaIdAsignada)->update(['usuario_id' => null]);
-                        // Asignar la caja seleccionada
-                        Caja::where('id', $this->cajaIdAsignada)->update(['usuario_id' => $usuario->id]);
-                    } elseif ($this->modoCaja === 'nueva') {
-                        $codigoCja = strtoupper(trim($this->nuevaCajaCodigo)) ?: ('CAJA-' . str_pad((string) $usuario->id, 2, '0', STR_PAD_LEFT));
-                        $codigoCjaFinal = $codigoCja;
-                        $c = 1;
-                        while (Caja::where('codigo', $codigoCjaFinal)->exists()) {
-                            $codigoCjaFinal = $codigoCja . '-' . $c;
-                            $c++;
-                        }
-                        // Desvincular anteriores
-                        Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
-                        Caja::create([
-                            'codigo' => $codigoCjaFinal,
-                            'nombre' => trim($this->nuevaCajaNombre) ?: "Caja de {$usuario->nombre}",
-                            'deposito_id' => $this->nuevaCajaDepositoId,
-                            'usuario_id' => $usuario->id,
-                            'activa' => true,
-                        ]);
-                    }
-                } else {
-                    // Si no se asignó caja, desvincular cajas de este usuario
-                    Caja::where('usuario_id', $usuario->id)->update(['usuario_id' => null]);
-                }
-            } catch (\Throwable $e) {
-                Log::warning('Error asignando caja a usuario: ' . $e->getMessage());
+            $nuevoEstado = ! $usuario->activo;
+            $usuario->update(['activo' => $nuevoEstado]);
+            if (! $nuevoEstado) {
+                $usuario->forceFill(['remember_token' => Str::random(60)])->save();
+                $usuario->invalidarSesiones();
             }
         });
 
-        $this->dispatch('alerta', [
-            'tipo' => 'success',
-            'mensaje' => $mensajeAccion,
-        ]);
-
-        $this->mostrarModal = false;
-    }
-
-    public function alternarEstado(int $id): void
-    {
-        $operador = Auth::user();
-        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
-            abort(403, 'No posee permisos para activar o desactivar usuarios.');
+        if ($prohibidoPorRol) {
+            abort(403, 'Solo un Super Administrador puede activar o suspender cuentas Super Administrador.');
         }
 
-        $usuario = Usuario::findOrFail($id);
+        if ($bloqueadoUltimoSuperAdmin) {
+            $this->dispatch('alerta', mensaje: 'Debe existir al menos un Super Administrador activo.', tipo: 'error');
 
-        if ($usuario->email === 'Usuario0@usuario0.com') {
-            $this->dispatch('alerta', [
-                'tipo' => 'error',
-                'mensaje' => 'El Usuario Maestro de Seguridad no puede ser desactivado.',
-            ]);
             return;
         }
 
-        if (!$usuario->activo) {
-            // Intenta reactivar: Comprobar primero enfriamiento obligatorio de 10 días
-            if ($usuario->estaEnPeriodoDeEnfriamiento()) {
-                $dias = $usuario->diasRestantesParaReactivar();
-                $fecha = $usuario->fechaDisponibleReactivacion()?->format('d/m/Y h:i A');
-                $this->dispatch('alerta', [
-                    'tipo' => 'error',
-                    'mensaje' => "Protección Anti-Fraude: El usuario '{$usuario->nombre}' no puede reactivarse. Debe cumplir el período obligatorio de 10 días continuos de enfriamiento ({$dias} días restantes, disponible el {$fecha}).",
-                ]);
-                return;
-            }
+        ServicioAuditoria::registrar(
+            $nuevoEstado ? 'usuario.activado' : 'usuario.suspendido',
+            ($nuevoEstado ? 'Reactivó' : 'Suspendió')." la cuenta {$emailAfectado}.",
+            Usuario::class,
+            $usuarioId,
+            ['activo' => $nuevoEstado]
+        );
 
-            // Comprobar si hay cupo disponible de usuarios activos
-            if (!ConfiguracionSistema::puedeCrearMasUsuarios()) {
-                $limite = ConfiguracionSistema::limiteUsuarios();
-                $config = ConfiguracionSistema::obtener();
-                $tel = $config->distribuidor_telefono ?: ($config->telefono_soporte_licencia ?? 'Soporte Técnico');
-                $this->dispatch('alerta', [
-                    'tipo' => 'error',
-                    'mensaje' => "No se puede reactivar a '{$usuario->nombre}'. Ha alcanzado el cupo máximo de {$limite} usuarios activos de su plan. Contacte al distribuidor ({$config->distribuidor_nombre} - Tel: {$tel}) para ampliar el plan.",
-                ]);
-                return;
+        $this->dispatch('alerta', mensaje: $nuevoEstado ? 'Usuario activado.' : 'Usuario suspendido.', tipo: 'info');
+    }
+
+    public function seleccionarRol(int $rolId): void
+    {
+        $this->autorizar('usuarios.ver');
+        $this->resetValidation();
+
+        $rol = Rol::query()->with('permisos')->findOrFail($rolId);
+        $this->rolSeleccionadoId = $rol->id;
+        $this->permisosRolSeleccionado = $rol->permisos->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function guardarPermisosRol(): void
+    {
+        $this->autorizar('roles.gestionar');
+
+        if (! $this->rolSeleccionadoId) {
+            return;
+        }
+
+        $rol = Rol::query()->with('permisos')->findOrFail($this->rolSeleccionadoId);
+        if ($rol->clave === Rol::CLAVE_SUPER_ADMIN) {
+            $this->dispatch('alerta', mensaje: 'El Super Administrador mantiene acceso total de forma automática.', tipo: 'warning');
+
+            return;
+        }
+
+        /** @var Usuario $actor */
+        $actor = Auth::user();
+        if (! $actor->esSuperAdmin()) {
+            $actor->loadMissing('roles');
+            if ($actor->roles->contains('id', $rol->id)) {
+                abort(403, 'No puedes modificar los permisos de tu propio rol.');
             }
         }
 
-        $mensajeAlerta = '';
-        DB::transaction(function () use ($usuario, &$mensajeAlerta) {
-            if (!$usuario->activo) {
-                $usuario->activo = true;
-                $usuario->desactivado_en = null;
-                $usuario->save();
+        $idsCrudos = array_values(array_unique(array_filter(
+            array_map(static fn ($v) => is_scalar($v) && is_numeric($v) ? (int) $v : null, $this->permisosRolSeleccionado),
+            static fn (?int $id) => $id !== null && $id > 0
+        )));
 
-                $mensajeAlerta = "Usuario '{$usuario->nombre}' REACTIVADO exitosamente. Cupo activo asignado.";
-            } else {
-                // Desactivar: se inicia el conteo estricto de 10 días de enfriamiento
-                $usuario->activo = false;
-                $usuario->desactivado_en = now();
-                $usuario->save();
+        $permisosSolicitados = $idsCrudos !== []
+            ? Permiso::query()->whereIn('id', $idsCrudos)->get(['id', 'clave'])
+            : collect();
 
-                $fechaDisponible = $usuario->fechaDisponibleReactivacion()?->format('d/m/Y');
-                $mensajeAlerta = "Usuario '{$usuario->nombre}' DESACTIVADO. Por política de seguridad y licenciamiento, no podrá ser reactivado durante los próximos 10 días continuos (disponible el {$fechaDisponible}).";
+        if (! $actor->esSuperAdmin()) {
+            foreach ($permisosSolicitados as $permisoSol) {
+                if (! $actor->tienePermiso($permisoSol->clave)) {
+                    abort(403, 'No puedes asignar permisos que tu cuenta no posee.');
+                }
             }
 
-            BitacoraAuditoria::create([
-                'usuario_id' => Auth::id(),
-                'modulo' => 'USUARIOS',
-                'accion' => $usuario->activo ? 'ACTIVAR' : 'DESACTIVAR',
-                'tabla' => 'usuarios',
-                'registro_id' => $usuario->id,
-                'datos_nuevos' => [
-                    'activo' => $usuario->activo,
-                    'desactivado_en' => $usuario->desactivado_en?->toDateTimeString(),
-                ],
-                'direccion_ip' => request()->ip(),
-                'agente_usuario' => request()->userAgent(),
-            ]);
+            $idsSolicitados = $permisosSolicitados->pluck('id')->all();
+            foreach ($rol->permisos as $permisoActual) {
+                if (! in_array($permisoActual->id, $idsSolicitados, true) && ! $actor->tienePermiso($permisoActual->clave)) {
+                    abort(403, 'No puedes revocar permisos que tu cuenta no posee.');
+                }
+            }
+        }
+
+        $idsValidos = $permisosSolicitados->pluck('id')->all();
+
+        DB::transaction(function () use ($rol, $idsValidos): void {
+            $rol->permisos()->sync($idsValidos);
         });
 
-        $this->dispatch('alerta', [
-            'tipo' => $usuario->activo ? 'success' : 'warning',
-            'mensaje' => $mensajeAlerta,
-        ]);
+        ServicioAuditoria::registrar(
+            'rol.permisos_actualizados',
+            "Actualizó matriz de permisos del rol {$rol->nombre} (".count($idsValidos).' permisos).',
+            Rol::class,
+            $rol->id,
+            ['permisos_count' => count($idsValidos)]
+        );
+
+        $this->dispatch('alerta', mensaje: "Permisos actualizados para el rol {$rol->nombre}.", tipo: 'success');
     }
 
-    /**
-     * Abre el modal de Permisos Granulares y Excepciones Individuales
-     */
-    public function abrirModalPermisos(int $usuarioId): void
+    private function autorizar(string $permiso): void
     {
-        $this->usuarioPermisosId = $usuarioId;
-        $this->usuarioPermisos = Usuario::with(['roles.permisos', 'permisosDirectos'])->findOrFail($usuarioId);
-        $this->cargarEstadoPermisos();
-        $this->mostrarModalPermisos = true;
+        /** @var Usuario|null $usuario */
+        $usuario = Auth::user();
+        if (! $usuario || ! $usuario->tienePermiso($permiso)) {
+            abort(403, 'No tienes permisos suficientes para ejecutar esta acción.');
+        }
     }
 
-    public function cerrarModalPermisos(): void
+    private function verificarAutorizacionSobreUsuarioObjetivo(Usuario $actor, Usuario $objetivo): void
     {
-        $this->mostrarModalPermisos = false;
-        $this->usuarioPermisosId = null;
-        $this->usuarioPermisos = null;
-        $this->permisosExcepciones = [];
+        if (! $this->puedeGestionarUsuarioObjetivo($actor, $objetivo)) {
+            abort(403, 'No puedes modificar una cuenta con permisos superiores a los tuyos.');
+        }
     }
 
-    public function cargarEstadoPermisos(): void
+    private function puedeGestionarUsuarioObjetivo(Usuario $actor, Usuario $objetivo): bool
     {
-        if (!$this->usuarioPermisos) {
-            return;
+        if ($actor->esSuperAdminActivo()) {
+            return true;
         }
 
-        $directos = [];
-        foreach ($this->usuarioPermisos->permisosDirectos as $p) {
-            $directos[$p->id] = (bool) $p->pivot->concedido;
+        if ($objetivo->esSuperAdmin()) {
+            return false;
         }
 
-        $permisosRol = [];
-        foreach ($this->usuarioPermisos->roles as $r) {
-            foreach ($r->permisos as $p) {
-                $permisosRol[$p->id] = true;
+        if ($objetivo->id === $actor->id) {
+            return true;
+        }
+
+        $objetivo->loadMissing(['roles.permisos', 'permisosDirectos']);
+
+        foreach ($objetivo->roles as $rolObj) {
+            foreach ($rolObj->permisos as $permisoObj) {
+                if (! $actor->tienePermiso($permisoObj->clave)) {
+                    return false;
+                }
             }
         }
 
-        $todosPermisos = \App\Models\Permiso::orderBy('modulo')->orderBy('nombre')->get();
-        $this->permisosExcepciones = [];
-
-        foreach ($todosPermisos as $p) {
-            $tieneRol = isset($permisosRol[$p->id]);
-            $tieneExcepcion = array_key_exists($p->id, $directos);
-
-            if ($tieneExcepcion) {
-                $estado = $directos[$p->id] ? 'concedido' : 'revocado';
-            } else {
-                $estado = $tieneRol ? 'heredado_activo' : 'heredado_inactivo';
+        foreach ($objetivo->permisosDirectos as $permisoDirecto) {
+            if ((bool) ($permisoDirecto->pivot->concedido ?? true) && ! $actor->tienePermiso($permisoDirecto->clave)) {
+                return false;
             }
-
-            $this->permisosExcepciones[$p->id] = $estado;
-        }
-    }
-
-    /**
-     * Modifica el estado de excepción de un permiso para el usuario
-     * Estados: 'conceder' (fuerza activo), 'revocar' (fuerza inactivo), 'heredado' (vuelve al rol)
-     */
-    public function cambiarExcepcionPermiso(int $permisoId, string $nuevoEstado): void
-    {
-        $operador = Auth::user();
-        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
-            abort(403, 'No posee permisos para modificar permisos de usuarios.');
         }
 
-        if (!$this->usuarioPermisos) {
-            return;
-        }
-
-        $permiso = \App\Models\Permiso::findOrFail($permisoId);
-
-        $permisosExclusivos = ['periodos.reabrir', 'sistema.arquitectura', 'sistema.respaldos_tecnicos', 'auditoria.purgar'];
-        if (in_array($permiso->clave, $permisosExclusivos, true) && !$operador->esSuperAdmin()) {
-            abort(403, 'Permiso exclusivo reservado para el Super Administrador.');
-        }
-
-        if ($nuevoEstado === 'heredado') {
-            $this->usuarioPermisos->permisosDirectos()->detach($permisoId);
-        } elseif ($nuevoEstado === 'conceder') {
-            $this->usuarioPermisos->permisosDirectos()->syncWithoutDetaching([$permisoId => ['concedido' => true]]);
-        } elseif ($nuevoEstado === 'revocar') {
-            $this->usuarioPermisos->permisosDirectos()->syncWithoutDetaching([$permisoId => ['concedido' => false]]);
-        }
-
-        $this->usuarioPermisos->limpiarCachePermisos();
-        $this->usuarioPermisos->load(['roles.permisos', 'permisosDirectos']);
-        $this->cargarEstadoPermisos();
-
-        $this->dispatch('alerta', [
-            'tipo' => 'success',
-            'mensaje' => "Permiso '{$permiso->nombre}' actualizado para {$this->usuarioPermisos->nombre}.",
-        ]);
-    }
-
-    /**
-     * Restablece todos los permisos al rol asignado eliminando excepciones individuales
-     */
-    public function restablecerPermisosARol(): void
-    {
-        $operador = Auth::user();
-        if (!$operador || (!$operador->esSuperAdmin() && !$operador->tieneRol('Administrador') && !$operador->tienePermiso('usuarios.modificar'))) {
-            abort(403, 'No posee permisos para modificar permisos de usuarios.');
-        }
-
-        if (!$this->usuarioPermisos) {
-            return;
-        }
-
-        $this->usuarioPermisos->permisosDirectos()->detach();
-        $this->usuarioPermisos->limpiarCachePermisos();
-        $this->usuarioPermisos->load(['roles.permisos', 'permisosDirectos']);
-        $this->cargarEstadoPermisos();
-
-        $this->dispatch('alerta', [
-            'tipo' => 'info',
-            'mensaje' => "Se eliminaron todas las excepciones individuales. Los permisos ahora se rigen 100% por el rol asignado.",
-        ]);
+        return true;
     }
 
     public function render()
     {
-        $relaciones = ['roles'];
-        try {
-            if (Schema::hasTable('vendedores')) {
-                $relaciones[] = 'vendedor';
-            }
-            if (Schema::hasTable('cajas') && Schema::hasColumn('cajas', 'usuario_id')) {
-                $relaciones[] = 'caja';
-                $relaciones[] = 'cajas';
-            }
-        } catch (\Throwable $e) {
-            // Tolerante
-        }
+        $this->autorizar('usuarios.ver');
 
-        $query = Usuario::with($relaciones);
+        $consulta = Usuario::query()->with('roles');
 
-        if (trim($this->busqueda) !== '') {
-            $query->where(function ($q) {
-                $q->whereLike('nombre', '%' . $this->busqueda . '%', caseSensitive: false)
-                  ->orWhereLike('cedula', '%' . $this->busqueda . '%', caseSensitive: false)
-                  ->orWhereLike('email', '%' . $this->busqueda . '%', caseSensitive: false);
+        $termino = trim($this->busqueda);
+        if ($termino !== '') {
+            $terminoSeguro = addcslashes($termino, '%_\\');
+            $consulta->where(function ($q) use ($terminoSeguro) {
+                $q->whereLike('nombre', "%{$terminoSeguro}%")
+                    ->orWhereLike('email', "%{$terminoSeguro}%")
+                    ->orWhereLike('titulo_profesional', "%{$terminoSeguro}%");
             });
         }
 
-        $cajasDisponibles = collect();
-        $depositos = collect();
-        try {
-            if (Schema::hasTable('cajas')) {
-                $cajasDisponibles = Caja::with('usuario')->where('activa', true)->orderBy('nombre')->get();
-            }
-            if (Schema::hasTable('depositos')) {
-                $depositos = Deposito::where('activo', true)->get();
-            }
-        } catch (\Throwable $e) {
-            // Tolerante
+        if ($this->filtroRol !== '') {
+            $rolId = (int) $this->filtroRol;
+            $consulta->whereHas('roles', fn ($q) => $q->where('roles.id', $rolId));
         }
 
+        if ($this->filtroEstado === 'activos') {
+            $consulta->where('activo', true);
+        } elseif ($this->filtroEstado === 'inactivos') {
+            $consulta->where('activo', false);
+        }
+
+        $this->aplicarOrdenamiento($consulta, 'usuarios.id', 'desc');
+
+        $roles = Rol::query()->withCount(['usuarios', 'permisos'])->orderBy('id')->get();
+        $permisosAgrupados = Permiso::query()->orderBy('modulo')->orderBy('clave')->get()->groupBy('modulo');
+
         return view('livewire.admin.gestion-usuarios', [
-            'usuarios' => $query->orderBy('id', 'desc')->paginate(10),
-            'roles' => Rol::orderBy('id')->get(),
-            'permisosAgrupados' => \App\Models\Permiso::orderBy('modulo')->orderBy('nombre')->get()->groupBy('modulo'),
-            'cajasDisponibles' => $cajasDisponibles,
-            'depositos' => $depositos,
-            'limiteUsuarios' => ConfiguracionSistema::limiteUsuarios(),
-            'totalUsuariosActivos' => ConfiguracionSistema::totalUsuariosActivos(),
-            'totalUsuariosInactivos' => ConfiguracionSistema::totalUsuariosInactivos(),
-            'totalUsuariosEnfriamiento' => ConfiguracionSistema::totalUsuariosEnEnfriamiento(),
-            'totalUsuarios' => ConfiguracionSistema::totalUsuariosRegistrados(),
-            'porcentajeUso' => ConfiguracionSistema::porcentajeUsoUsuarios(),
-            'puedeCrearMas' => ConfiguracionSistema::puedeCrearMasUsuarios(),
-            'configLicencia' => ConfiguracionSistema::obtener(),
+            'usuarios' => $consulta->paginate(10),
+            'roles' => $roles,
+            'permisosAgrupados' => $permisosAgrupados,
+            'rolActivo' => $roles->firstWhere('id', $this->rolSeleccionadoId),
+            'puedeGestionarUsuarios' => (bool) Auth::user()?->tienePermiso('usuarios.gestionar'),
+            'puedeGestionarRoles' => (bool) Auth::user()?->tienePermiso('roles.gestionar'),
         ]);
     }
 }

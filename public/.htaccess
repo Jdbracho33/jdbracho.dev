@@ -5,6 +5,10 @@
 
     RewriteEngine On
 
+    # Defensa en profundidad: bloquear acceso HTTP directo a rutas privadas y archivos sensibles
+    RewriteRule (^|/)storage/app/private(/|$) - [F,L,NC]
+    RewriteRule \.(env|sqlite|sqlite3|sql|key|pem|log|bak)$ - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

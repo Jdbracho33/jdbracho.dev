@@ -6,7 +6,9 @@
 .phpactor.json
 .phpunit.result.cache
 /.fleet
+/.github/modernize
 /.idea
+/.kilo
 /.nova
 /.phpunit.cache
 /.vscode

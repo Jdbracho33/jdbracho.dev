@@ -1,11 +1,171 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
+:root {
+    --color-marca: #4f46e5;
+}
+
+::selection {
+    background-color: var(--color-marca, #4f46e5);
+    color: #ffffff;
+}
+
+.bg-marca {
+    background-color: var(--color-marca, #4f46e5);
+}
+
+.text-marca {
+    color: var(--color-marca, #4f46e5);
+}
+
+.border-marca {
+    border-color: var(--color-marca, #4f46e5);
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+/* Tipografía limpia para contenido Markdown / Blog / Documentación (100% offline sin CDN) */
+.contenido-prose {
+    line-height: 1.75;
+}
+.contenido-prose h1,
+.contenido-prose h2,
+.contenido-prose h3,
+.contenido-prose h4 {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-top: 1.5em;
+    margin-bottom: 0.6em;
+    line-height: 1.25;
+    scroll-margin-top: 5.5rem;
+}
+.contenido-prose h2 { font-size: 1.5rem; }
+.contenido-prose h3 { font-size: 1.25rem; }
+.contenido-prose p { margin-bottom: 1rem; }
+.contenido-prose ul,
+.contenido-prose ol {
+    margin-bottom: 1rem;
+    padding-left: 1.5rem;
+}
+.contenido-prose ul { list-style-type: disc; }
+.contenido-prose ol { list-style-type: decimal; }
+.contenido-prose li { margin-bottom: 0.35rem; }
+.contenido-prose a {
+    color: var(--color-marca, #4f46e5);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.dark .contenido-prose a {
+    color: #818cf8;
+}
+.contenido-prose blockquote {
+    border-left: 4px solid #6366f1;
+    padding-left: 1rem;
+    margin: 1.25rem 0;
+    font-style: italic;
+    opacity: 0.9;
+}
+.contenido-prose pre {
+    background-color: #0f172a;
+    color: #e2e8f0;
+    padding: 1rem 1.25rem;
+    border-radius: 0.75rem;
+    overflow-x: auto;
+    margin: 1.25rem 0;
+    font-size: 0.875rem;
+}
+.contenido-prose :not(pre) > code {
+    background-color: rgba(99, 102, 241, 0.12);
+    color: #4338ca;
+    padding: 0.15rem 0.4rem;
+    border-radius: 0.375rem;
+    font-size: 0.875em;
+}
+.dark .contenido-prose :not(pre) > code {
+    background-color: rgba(129, 140, 248, 0.16);
+    color: #c7d2fe;
+}
+.contenido-prose table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    border-collapse: collapse;
+    margin: 1.25rem 0;
+    font-size: 0.9rem;
+}
+.contenido-prose th,
+.contenido-prose td {
+    border: 1px solid #e2e8f0;
+    padding: 0.55rem 0.75rem;
+    text-align: left;
+}
+.dark .contenido-prose th,
+.dark .contenido-prose td {
+    border-color: #1e293b;
+}
+
+/* Encabezados ordenables universales */
+th.erp-sort-th {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s ease;
+}
+th.erp-sort-th:hover {
+    color: #4f46e5;
+}
+th.erp-sort-th:focus-visible {
+    color: #4f46e5;
+    outline: 2px solid #6366f1;
+    outline-offset: -2px;
+    border-radius: 0.25rem;
+}
+.dark th.erp-sort-th:hover,
+.dark th.erp-sort-th:focus-visible {
+    color: #818cf8;
+}
+th.erp-sort-th .erp-sort-icon {
+    display: inline-block;
+    margin-left: 0.3rem;
+    font-size: 0.65rem;
+    line-height: 1;
+    opacity: 0.55;
+    vertical-align: middle;
+}
+th.erp-sort-th.erp-sort-active,
+th.erp-sort-th.erp-sort-active .erp-sort-icon {
+    opacity: 1;
+    color: #4f46e5;
+}
+.dark th.erp-sort-th.erp-sort-active,
+.dark th.erp-sort-th.erp-sort-active .erp-sort-icon {
+    color: #818cf8;
+}
+
+/* Impresión optimizada de diplomas oficiales en formato A4 horizontal */
+@page {
+    size: A4 landscape;
+    margin: 8mm;
+}
+
+@media print {
+    .diploma-certificado-hoja {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        box-shadow: none !important;
+    }
 }

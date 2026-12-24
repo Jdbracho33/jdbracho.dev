@@ -114,4 +114,19 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Semilla de Super Administrador Inicial
+    |--------------------------------------------------------------------------
+    |
+    | Credenciales opcionales usadas por ProduccionSeeder para que funcionen
+    | correctamente incluso con `php artisan config:cache` activo.
+    |
+    */
+
+    'seed_superadmin' => [
+        'email' => env('SEED_SUPERADMIN_EMAIL'),
+        'password' => env('SEED_SUPERADMIN_PASSWORD'),
+    ],
+
 ];

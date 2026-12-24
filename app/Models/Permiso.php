@@ -27,7 +27,7 @@ class Permiso extends Model
     public function usuarios(): BelongsToMany
     {
         return $this->belongsToMany(Usuario::class, 'permiso_usuario', 'permiso_id', 'usuario_id')
-                    ->withPivot('concedido')
-                    ->withTimestamps();
+            ->withPivot('concedido')
+            ->withTimestamps();
     }
 }

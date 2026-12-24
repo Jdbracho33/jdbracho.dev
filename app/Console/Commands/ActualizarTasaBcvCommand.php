@@ -2,60 +2,33 @@
 
 namespace App\Console\Commands;
 
-use App\Models\ConfiguracionSistema;
-use App\Services\ServicioTasaCambioApi;
+use App\Services\ServicioTasaBcv;
 use Illuminate\Console\Command;
 
 class ActualizarTasaBcvCommand extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
-    protected $signature = 'tasa:actualizar-bcv {--force : Forzar la sincronización sin importar el modo o fecha previa}';
+    protected $signature = 'plataforma:actualizar-tasa-bcv {--forzar : Ignora el intervalo configurado y consulta la API ahora mismo}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Consulta y actualiza automáticamente la cotización oficial del dólar BCV vía API';
+    protected $description = 'Actualiza la tasa referencial USD/Bs. desde la API BCV configurada en el panel administrativo.';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle(): int
+    public function handle(ServicioTasaBcv $servicio): int
     {
-        $forzar = (bool) $this->option('force');
+        $resultado = $servicio->sincronizar(forzar: (bool) $this->option('forzar'));
 
-        // Si no se fuerza, revisar si la configuración permite actualización automática
-        if (!$forzar) {
-            $modo = ConfiguracionSistema::modoTasaCambio();
-            $auto = ConfiguracionSistema::debeAutoActualizarTasa();
+        if (! empty($resultado['omitida'])) {
+            $this->line($resultado['mensaje']);
 
-            if ($modo !== 'api' && !$auto) {
-                $this->info('El sistema está configurado en MODO MANUAL de tasa. Use --force si desea forzar la consulta API.');
-                return Command::SUCCESS;
-            }
+            return self::SUCCESS;
         }
 
-        $this->info('Consultando cotización oficial del BCV desde API...');
+        if ($resultado['ok']) {
+            $this->info($resultado['mensaje']);
 
-        $resultado = ServicioTasaCambioApi::sincronizarTasaBcv(null, $forzar);
-
-        if ($resultado['exito']) {
-            $this->info('✔ ' . $resultado['mensaje']);
-            $this->table(
-                ['Moneda Origen', 'Moneda Destino', 'Tasa Anterior', 'Nueva Tasa', 'Fuente'],
-                [
-                    ['USD', 'VES', ($resultado['tasa_anterior'] ?? '-') . ' Bs.', $resultado['tasa'] . ' Bs.', $resultado['fuente']]
-                ]
-            );
-            return Command::SUCCESS;
+            return self::SUCCESS;
         }
 
-        $this->error('✖ Error al sincronizar tasa: ' . $resultado['mensaje']);
-        return Command::FAILURE;
+        $this->error($resultado['mensaje']);
+
+        return self::FAILURE;
     }
 }

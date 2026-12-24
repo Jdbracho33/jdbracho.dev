@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Factory al estilo Coderfree (Víctor Arana) para Usuarios del Sistema.
  * @extends Factory<Usuario>
  */
 class UsuarioFactory extends Factory
@@ -24,16 +23,22 @@ class UsuarioFactory extends Factory
         return [
             'nombre' => $faker->name(),
             'email' => $faker->unique()->safeEmail(),
-            'password' => static::$password ??= Hash::make('password123'),
+            'telefono' => '+58 412 '.$faker->numerify('### ####'),
+            'titulo_profesional' => $faker->randomElement([
+                'Desarrollador Full-Stack',
+                'Estudiante de Ingeniería',
+                'Arquitecto de Software',
+                'Especialista Laravel',
+                'Cliente Empresarial',
+            ]),
+            'biografia' => $faker->sentence(14),
+            'password' => static::$password ??= Hash::make('Password123!'),
             'activo' => true,
             'email_verificado_en' => now(),
-            'token_recordar' => Str::random(10),
+            'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Estado para usuario inactivo / suspendido.
-     */
     public function inactivo(): static
     {
         return $this->state(fn (array $attributes) => [

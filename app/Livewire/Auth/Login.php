@@ -2,71 +2,31 @@
 
 namespace App\Livewire\Auth;
 
-use App\Models\BitacoraAuditoria;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Rule;
+use Livewire\Attributes\Validate;
 use Livewire\Component;
 
-#[Layout('components.layouts.app')]
+#[Layout('components.layouts.publico', ['titulo' => 'Iniciar sesión'])]
 class Login extends Component
 {
-    #[Rule('required|email', message: 'Debe ingresar un correo electrónico válido.')]
+    #[Validate('required|email', message: 'Ingresa un correo electrónico válido.')]
     public string $email = '';
 
-    #[Rule('required', message: 'Debe ingresar su contraseña.')]
+    #[Validate('required|string|max:128', message: 'Ingresa tu contraseña.')]
     public string $password = '';
 
     public bool $recordarme = false;
-    public string $perfilActivo = '';
 
     public function mount(): void
     {
         if (Auth::check()) {
-            if (Auth::user()->esSuperAdmin()) {
-                $this->redirectRoute('admin.carpetas', navigate: true);
-            } else {
-                $this->redirectRoute('admin.dashboard', navigate: true);
-            }
-        }
-    }
-
-    /**
-     * Selección rápida de perfil para demostración y desarrollo (solo en entorno local)
-     */
-    public function seleccionarPerfil(string $tipo): void
-    {
-        if (!app()->environment('local')) {
-            return;
-        }
-
-        $this->perfilActivo = $tipo;
-
-        switch ($tipo) {
-            case 'admin':
-                $this->email = 'admin@admin.com';
-                $this->password = 'admin123';
-                break;
-            case 'cajero':
-                $this->email = 'cajero@empresa.com';
-                $this->password = '12345678';
-                break;
-            case 'contador':
-                $this->email = 'contador@empresa.com';
-                $this->password = '12345678';
-                break;
-            case 'almacen':
-                $this->email = 'almacen@empresa.com';
-                $this->password = '12345678';
-                break;
-            case 'mesonero':
-                $this->email = 'mesonero@empresa.com';
-                $this->password = '12345678';
-                break;
+            $this->redirigirSegunRol(Auth::user());
         }
     }
 
@@ -74,61 +34,71 @@ class Login extends Component
     {
         $this->validate();
 
-        // Rate Limiting: 5 intentos por minuto por IP / Correo
-        $throttleKey = Str::lower(trim($this->email)) . '|' . request()->ip();
+        $emailBuscado = Str::lower(trim($this->email));
+        $ip = (string) request()->ip();
+        $claveThrottle = 'login:'.$emailBuscado.'|'.$ip;
+        $claveThrottleIp = 'login:ip:'.$ip;
+        $claveThrottleEmail = 'login:email:'.$emailBuscado;
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $segundos = RateLimiter::availableIn($throttleKey);
+        if (RateLimiter::tooManyAttempts($claveThrottle, 5)) {
+            $segundos = RateLimiter::availableIn($claveThrottle);
             throw ValidationException::withMessages([
-                'email' => "Demasiados intentos de inicio de sesión. Por favor espere {$segundos} segundos antes de intentar nuevamente.",
+                'email' => "Demasiados intentos fallidos. Intenta nuevamente en {$segundos} segundos.",
             ]);
         }
 
-        // Seguridad: El Super Administrador (Usuario0) tiene su acceso estrictamente
-        // reservado a la URL secreta y está totalmente oculto en el login ordinario
-        $posibleSuperAdmin = Usuario::where('email', $this->email)->first();
-        if ($posibleSuperAdmin && $posibleSuperAdmin->esSuperAdmin()) {
-            RateLimiter::hit($throttleKey, 60);
+        if (RateLimiter::tooManyAttempts($claveThrottleIp, 25)) {
+            $segundos = RateLimiter::availableIn($claveThrottleIp);
             throw ValidationException::withMessages([
-                'email' => 'Las credenciales ingresadas no corresponden a este portal de acceso.',
+                'email' => "Demasiados intentos desde esta red. Intenta nuevamente en {$segundos} segundos.",
             ]);
         }
 
-        $credenciales = [
-            'email' => $this->email,
-            'password' => $this->password,
-            'activo' => true,
-        ];
-
-        if (Auth::attempt($credenciales, $this->recordarme)) {
-            RateLimiter::clear($throttleKey);
-            session()->regenerate();
-
-            // Registrar en Bitácora de Auditoría
-            BitacoraAuditoria::create([
-                'usuario_id' => Auth::id(),
-                'modulo' => 'SEGURIDAD',
-                'accion' => 'LOGIN',
-                'tabla' => 'usuarios',
-                'registro_id' => Auth::id(),
-                'datos_nuevos' => ['evento' => 'Inicio de sesión exitoso'],
-                'direccion_ip' => request()->ip(),
-                'agente_usuario' => request()->userAgent(),
+        if (RateLimiter::tooManyAttempts($claveThrottleEmail, 15)) {
+            $segundos = RateLimiter::availableIn($claveThrottleEmail);
+            throw ValidationException::withMessages([
+                'email' => "Demasiados intentos para esta cuenta. Intenta nuevamente en {$segundos} segundos.",
             ]);
+        }
 
-            if (Auth::user()->esSuperAdmin()) {
-                $this->redirectIntended(route('admin.carpetas'), navigate: true);
-            } else {
-                $this->redirectIntended(route('admin.dashboard'), navigate: true);
-            }
+        $usuario = Usuario::query()
+            ->where('email', $emailBuscado)
+            ->where('activo', true)
+            ->first();
+
+        // Mitigar enumeración por tiempo ejecutando verificación dummy con el mismo costo bcrypt (12)
+        $hashObjetivo = $usuario?->password ?? '$2y$12$yrF5b9ntCU7vMZestOLTsed2qtQng0VMeFMuGyB/fAVHflFLFisKu';
+        $credencialValida = Hash::check($this->password, $hashObjetivo);
+
+        if (! $usuario || ! $credencialValida) {
+            RateLimiter::hit($claveThrottle, 60);
+            RateLimiter::hit($claveThrottleIp, 300);
+            RateLimiter::hit($claveThrottleEmail, 900);
+
+            throw ValidationException::withMessages([
+                'email' => 'Las credenciales no coinciden o tu cuenta se encuentra inactiva.',
+            ]);
+        }
+
+        Auth::login($usuario, $this->recordarme);
+        RateLimiter::clear($claveThrottle);
+        RateLimiter::clear($claveThrottleEmail);
+        session()->regenerate();
+
+        $usuario->loadMissing('roles');
+
+        $this->redirigirSegunRol($usuario);
+    }
+
+    private function redirigirSegunRol(?Usuario $usuario): void
+    {
+        if ($usuario && $usuario->puedeAccederAdmin()) {
+            $this->redirectIntended(route('admin.dashboard'), navigate: false);
+
             return;
         }
 
-        RateLimiter::hit($throttleKey, 60);
-
-        throw ValidationException::withMessages([
-            'email' => 'Las credenciales ingresadas no coinciden o la cuenta está inactiva.',
-        ]);
+        $this->redirectIntended(route('cuenta.perfil'), navigate: false);
     }
 
     public function render()

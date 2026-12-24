@@ -1,0 +1,190 @@
+# ==============================================================================
+# Docker Compose de Producción — Plataforma Web Integral Todo-en-Uno
+# Levanta: Nginx, PHP 8.3-FPM, MariaDB ACID, Redis (caché/sesiones/colas), Queue Worker y Scheduler
+# Uso: docker compose -f docker-compose.prod.yml up -d --build
+# ==============================================================================
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:-plataforma_web}
+      MARIADB_USER: ${DB_USERNAME:-plataforma_user}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en .env antes de iniciar en produccion}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD en .env antes de iniciar en produccion}
+      TZ: America/Caracas
+    volumes:
+      - plataforma_db_data:/var/lib/mysql
+      - ./docker/mariadb/my.cnf:/etc/mysql/conf.d/99-plataforma-acid.cnf:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - plataforma_red
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?Defina REDIS_PASSWORD en .env antes de iniciar en produccion}"]
+    volumes:
+      - plataforma_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD en .env antes de iniciar en produccion}
+    networks:
+      - plataforma_red
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
+      QUEUE_CONNECTION: redis
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Defina REDIS_PASSWORD en .env antes de iniciar en produccion}"
+      TZ: America/Caracas
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - plataforma_storage:/var/www/html/storage
+    networks:
+      - plataforma_red
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: nginx
+    restart: unless-stopped
+    ports:
+      - "${APP_HTTP_PORT:-80}:80"
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - plataforma_storage:/var/www/html/storage:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/up || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - plataforma_red
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: app
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=2", "--tries=3", "--max-time=3600"]
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
+      QUEUE_CONNECTION: redis
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Defina REDIS_PASSWORD en .env antes de iniciar en produccion}"
+      TZ: America/Caracas
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - plataforma_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan --version >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - plataforma_red
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: app
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-}"
+      QUEUE_CONNECTION: redis
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?Defina REDIS_PASSWORD en .env antes de iniciar en produccion}"
+      TZ: America/Caracas
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - plataforma_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan --version >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - plataforma_red
+
+volumes:
+  plataforma_db_data:
+  plataforma_redis_data:
+  plataforma_storage:
+
+networks:
+  plataforma_red:
+    driver: bridge

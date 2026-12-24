@@ -10,12 +10,33 @@ class Rol extends Model
 {
     use HasFactory;
 
+    public const SUPER_ADMIN = 'Super Administrador';
+
+    public const EDITOR_INSTRUCTOR = 'Editor / Instructor';
+
+    public const CLIENTE_ESTUDIANTE = 'Cliente / Estudiante';
+
+    public const CLAVE_SUPER_ADMIN = 'super_administrador';
+
+    public const CLAVE_EDITOR_INSTRUCTOR = 'editor_instructor';
+
+    public const CLAVE_CLIENTE_ESTUDIANTE = 'cliente_estudiante';
+
     protected $table = 'roles';
 
     protected $fillable = [
         'nombre',
+        'clave',
         'descripcion',
+        'es_sistema',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'es_sistema' => 'boolean',
+        ];
+    }
 
     public function usuarios(): BelongsToMany
     {
