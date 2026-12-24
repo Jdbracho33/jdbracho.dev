@@ -27,6 +27,10 @@ if [ "${DB_CONNECTION:-sqlite}" = "sqlite" ]; then
     if [ "${SQLITE_PATH}" != ":memory:" ]; then
         SQLITE_DIR="$(dirname "${SQLITE_PATH}")"
         mkdir -p "${SQLITE_DIR}"
+        if [ ! -s "${SQLITE_PATH}" ] && [ -s /var/www/html/database/database.sqlite ]; then
+            echo "[render] Precargando datos iniciales desde database/database.sqlite..."
+            cp /var/www/html/database/database.sqlite "${SQLITE_PATH}"
+        fi
         touch "${SQLITE_PATH}"
         chown -R www-data:www-data "${SQLITE_DIR}"
         chmod 775 "${SQLITE_DIR}"

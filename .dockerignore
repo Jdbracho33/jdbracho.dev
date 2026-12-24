@@ -22,7 +22,10 @@ storage/app/public/*
 public/build
 public/hot
 public/storage
-database/*.sqlite*
+database/*.sqlite-wal
+database/*.sqlite-shm
+database/*.sqlite-journal
+database/*.sqlite.bak
 *.log
 X-leeme.txt
 z-leer.txt
