@@ -12,6 +12,7 @@ use App\Services\ServicioTasaBcv;
 use App\Traits\ConSubidaAutorizada;
 use Closure;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -614,6 +615,116 @@ class GestionConfiguracionSitio extends Component
         $this->dispatch('alerta', mensaje: $plantillas[$proveedor]['nota'], tipo: 'info');
     }
 
+    public function guardarConfiguracionCorreo(bool $silencioso = false): ConfiguracionSitio
+    {
+        /** @var Usuario|null $usuario */
+        $usuario = Auth::user();
+        if (! $usuario || ! $usuario->esSuperAdminActivo()) {
+            abort(403, 'Solo un Super Administrador activo puede configurar el correo de envío.');
+        }
+
+        $this->mail_remitente_correo = Str::lower(trim($this->mail_remitente_correo));
+        $this->mail_responder_a = Str::lower(trim($this->mail_responder_a));
+        $endpointEnvValido = ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) Config::get('mail.mailers.gmail_script.endpoint', '')) !== null;
+
+        $datos = $this->validate([
+            'mail_remitente_correo' => ['nullable', 'string', 'email', 'max:150'],
+            'mail_remitente_nombre' => ['nullable', 'string', 'max:120'],
+            'mail_responder_a' => ['nullable', 'string', 'email', 'max:150'],
+            'mail_driver' => ['required', 'string', 'in:env,smtp,gmail_script,brevo_api,resend_api,log'],
+            'mail_host' => $this->mail_driver === 'smtp'
+                ? [
+                    'required',
+                    'string',
+                    'max:180',
+                    'regex:/^[a-zA-Z0-9.-]+$/',
+                    static function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! is_string($value) || ! ServicioCorreoPlataforma::esHostSmtpPermitido($value)) {
+                            $fail('El servidor SMTP no puede apuntar a direcciones locales, privadas o reservadas.');
+                        }
+                    },
+                ]
+                : ['nullable', 'string', 'max:180', 'regex:/^[a-zA-Z0-9.-]+$/'],
+            'mail_puerto' => $this->mail_driver === 'smtp'
+                ? ['required', 'integer', 'min:1', 'max:65535']
+                : ['nullable', 'integer', 'min:1', 'max:65535'],
+            'mail_esquema' => ['nullable', 'string', 'in:tls,ssl,smtps,smtp,ninguno'],
+            'mail_usuario' => $this->mail_driver === 'gmail_script'
+                ? [
+                    $endpointEnvValido ? 'nullable' : 'required',
+                    'string',
+                    'max:255',
+                    static function (string $attribute, mixed $value, Closure $fail): void {
+                        if (trim((string) $value) !== '' && ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) $value) === null) {
+                            $fail('Ingresa una URL válida de Aplicación Web de Google Apps Script (https://script.google.com/macros/s/.../exec).');
+                        }
+                    },
+                ]
+                : ['nullable', 'string', 'max:180'],
+            'mail_password_nueva' => ['nullable', 'string', 'max:250'],
+        ], [
+            'mail_remitente_correo.email' => 'Ingresa un correo remitente válido (ej. hola@tudominio.com).',
+            'mail_responder_a.email' => 'Ingresa un correo Reply-To válido.',
+            'mail_host.required' => 'Indica el servidor SMTP (ej. smtp.gmail.com) al activar el modo SMTP.',
+            'mail_host.regex' => 'El servidor SMTP solo debe contener dominio o IP sin espacios ni http://.',
+            'mail_usuario.required' => 'Pega la URL de tu Aplicación Web de Google Apps Script (https://script.google.com/macros/s/.../exec).',
+        ]);
+
+        $config = DB::transaction(function () use ($datos): ConfiguracionSitio {
+            $registro = ConfiguracionSitio::query()->orderBy('id')->lockForUpdate()->first()
+                ?? ConfiguracionSitio::query()->create(ConfiguracionSitio::valoresPorDefecto());
+
+            $limpiar = static fn (mixed $v): ?string => trim((string) ($v ?? '')) !== '' ? trim((string) $v) : null;
+
+            $cambios = [
+                'mail_remitente_correo' => $limpiar($datos['mail_remitente_correo'] ?? null),
+                'mail_remitente_nombre' => $limpiar($datos['mail_remitente_nombre'] ?? null),
+                'mail_responder_a' => $limpiar($datos['mail_responder_a'] ?? null),
+                'mail_driver' => $datos['mail_driver'] ?? 'env',
+                'mail_host' => $limpiar($datos['mail_host'] ?? null),
+                'mail_puerto' => ! empty($datos['mail_puerto']) ? (int) $datos['mail_puerto'] : null,
+                'mail_esquema' => $limpiar($datos['mail_esquema'] ?? null),
+                'mail_usuario' => ($datos['mail_driver'] ?? 'env') === 'gmail_script'
+                    ? ServicioCorreoPlataforma::normalizarUrlGoogleScript($datos['mail_usuario'] ?? null)
+                    : $limpiar($datos['mail_usuario'] ?? null),
+            ];
+
+            if (trim((string) ($datos['mail_password_nueva'] ?? '')) !== '') {
+                $passLimpia = trim((string) $datos['mail_password_nueva']);
+                if (ServicioCorreoPlataforma::esHostGmail((string) ($cambios['mail_host'] ?? ''))
+                    && preg_match('/^[a-zA-Z]{4}(?:\s+[a-zA-Z]{4}){3}$/', $passLimpia)) {
+                    $passLimpia = (string) preg_replace('/\s+/', '', $passLimpia);
+                }
+                $cambios['mail_password'] = ConfiguracionSitio::cifrarPasswordSmtp($passLimpia);
+            }
+
+            $registro->update($cambios);
+
+            return $registro->fresh();
+        });
+
+        ConfiguracionSitio::limpiarCache();
+        ServicioCorreoPlataforma::aplicarConfiguracionDinamica($config);
+
+        $this->mail_password_nueva = '';
+        $this->tienePasswordSmtp = $config->tienePasswordSmtp();
+        $this->mail_usuario = (string) ($config->mail_usuario ?? '');
+        $this->mail_driver = (string) ($config->mail_driver ?? 'env');
+
+        if (! $silencioso) {
+            ServicioAuditoria::registrar(
+                'configuracion.correo_actualizado',
+                "Actualizó la configuración de correo de envío (driver: {$config->mail_driver}).",
+                ConfiguracionSitio::class,
+                $config->id,
+                ['mail_driver' => $config->mail_driver]
+            );
+            $this->dispatch('alerta', mensaje: 'Configuración de correo guardada correctamente.', tipo: 'success');
+        }
+
+        return $config;
+    }
+
     public function enviarCorreoPrueba(): void
     {
         /** @var Usuario|null $usuario */
@@ -641,8 +752,10 @@ class GestionConfiguracionSitio extends Component
             'correo_prueba_destino.email' => 'Ingresa un correo electrónico válido.',
         ]);
 
+        // Guardar automáticamente cualquier cambio de correo en pantalla antes de probar
+        $config = $this->guardarConfiguracionCorreo(true);
+
         try {
-            $config = ConfiguracionSitio::obtener();
             $driverReal = ServicioCorreoPlataforma::driverEfectivo($config);
             ServicioCorreoPlataforma::despachar(
                 $this->correo_prueba_destino,
@@ -859,13 +972,14 @@ class GestionConfiguracionSitio extends Component
                 ? ['required', 'integer', 'min:1', 'max:65535']
                 : ['nullable', 'integer', 'min:1', 'max:65535'];
             $reglas['mail_esquema'] = ['nullable', 'string', 'in:tls,ssl,smtps,smtp,ninguno'];
+            $endpointEnvValido = ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) Config::get('mail.mailers.gmail_script.endpoint', '')) !== null;
             $reglas['mail_usuario'] = $this->mail_driver === 'gmail_script'
                 ? [
-                    'required',
+                    $endpointEnvValido ? 'nullable' : 'required',
                     'string',
                     'max:255',
-                    static function (string $attribute, mixed $value, \Closure $fail): void {
-                        if (ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) $value) === null) {
+                    static function (string $attribute, mixed $value, Closure $fail): void {
+                        if (trim((string) $value) !== '' && ServicioCorreoPlataforma::normalizarUrlGoogleScript((string) $value) === null) {
                             $fail('Ingresa una URL válida de Aplicación Web de Google Apps Script (https://script.google.com/macros/s/.../exec).');
                         }
                     },

@@ -580,7 +580,7 @@ JS;
                             </div>
                         </div>
 
-                        <details class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-[11px] text-slate-700 dark:text-slate-300 space-y-2">
+                        <details {{ ! $tienePasswordSmtp ? 'open' : '' }} class="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-[11px] text-slate-700 dark:text-slate-300 space-y-2">
                             <summary class="cursor-pointer font-extrabold text-indigo-600 dark:text-indigo-400">
                                 Ver código de Google Apps Script y pasos de instalación (2 minutos)
                             </summary>
@@ -701,11 +701,11 @@ JS;
                 @endif
             </div>
 
-            {{-- Prueba instantánea de envío --}}
+            {{-- Guardado directo y prueba instantánea de envío --}}
             <div class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div class="flex-1 space-y-1">
-                        <label for="correo_prueba_destino" class="block text-xs font-bold text-slate-700 dark:text-slate-300">Enviar correo de prueba a <span class="font-normal text-slate-500 dark:text-slate-400">(guarda primero si modificaste datos arriba)</span></label>
+                        <label for="correo_prueba_destino" class="block text-xs font-bold text-slate-700 dark:text-slate-300">Enviar correo de prueba a <span class="font-normal text-slate-500 dark:text-slate-400">(guarda y envía en un clic)</span></label>
                         <input id="correo_prueba_destino"
                                type="email"
                                wire:model="correo_prueba_destino"
@@ -713,14 +713,24 @@ JS;
                                class="w-full sm:max-w-sm px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white">
                         @error('correo_prueba_destino') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
                     </div>
-                    <button type="button"
-                            wire:click="enviarCorreoPrueba"
-                            wire:loading.attr="disabled"
-                            wire:target="enviarCorreoPrueba"
-                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer shrink-0">
-                        <span wire:loading.remove wire:target="enviarCorreoPrueba">Enviar correo de prueba</span>
-                        <span wire:loading wire:target="enviarCorreoPrueba">Enviando prueba...</span>
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button type="button"
+                                wire:click="guardarConfiguracionCorreo"
+                                wire:loading.attr="disabled"
+                                wire:target="guardarConfiguracionCorreo,enviarCorreoPrueba"
+                                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer">
+                            <span wire:loading.remove wire:target="guardarConfiguracionCorreo">Guardar correo</span>
+                            <span wire:loading wire:target="guardarConfiguracionCorreo">Guardando...</span>
+                        </button>
+                        <button type="button"
+                                wire:click="enviarCorreoPrueba"
+                                wire:loading.attr="disabled"
+                                wire:target="enviarCorreoPrueba,guardarConfiguracionCorreo"
+                                class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer">
+                            <span wire:loading.remove wire:target="enviarCorreoPrueba">Enviar correo de prueba</span>
+                            <span wire:loading wire:target="enviarCorreoPrueba">Enviando prueba...</span>
+                        </button>
+                    </div>
                 </div>
 
                 @if($resultadoPruebaMensaje)
