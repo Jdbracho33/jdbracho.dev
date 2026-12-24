@@ -35,7 +35,7 @@ git push github main
 1. Crea una cuenta o inicia sesión en [Render.com](https://render.com) y conecta tu cuenta de GitHub.
 2. En el panel de Render, haz clic en **New + → Blueprint**.
 3. Selecciona tu repositorio de GitHub. Render detectará automáticamente [`render.yaml`](../render.yaml) y creará:
-   - Un único servicio web Docker compacto: **`plataforma-web`** (`plan: free`, [`Dockerfile.render`](../Dockerfile.render), healthcheck en `/up`)
+   - Un único servicio web Docker compacto: **`jdbracho-dev`** (`plan: free`, [`Dockerfile.render`](../Dockerfile.render), healthcheck en `/up`)
    - Base de datos embebida **SQLite en modo WAL** ubicada en `/var/www/html/storage/database/database.sqlite`
 
 ### Paso 2.1: Generar `APP_KEY` y completar las 4 variables obligatorias
@@ -51,7 +51,7 @@ En el formulario de alta de Render (variables marcadas con `sync: false`), compl
 | Variable | Ejemplo / Descripción |
 | :--- | :--- |
 | `APP_KEY` | Salida de `php artisan key:generate --show` (ej. `base64:...`) |
-| `APP_URL` | URL pública HTTPS de tu app en Render (ej. `https://plataforma-web.onrender.com`) |
+| `APP_URL` | `https://jdbracho-dev.onrender.com` *(ya precargada en `render.yaml`)* |
 | `SEED_SUPERADMIN_EMAIL` | Correo real del Super Administrador inicial |
 | `SEED_SUPERADMIN_PASSWORD` | Contraseña segura (mínimo 8 caracteres; recomendado 14+) |
 
@@ -83,7 +83,7 @@ El script [`docker/render/entrypoint.sh`](../docker/render/entrypoint.sh):
 
 ## 4. Correo fijo en Render (Environment), PayPal y Tasa BCV
 
-La base `database/database.sqlite` viene con `mail_driver = 'env'` para que el correo quede **fijo en cada redeploy** mediante **Render → `plataforma-web` → Environment** (sin exponer contraseñas en GitHub):
+La base `database/database.sqlite` viene con `mail_driver = 'env'` para que el correo quede **fijo en cada redeploy** mediante **Render → `jdbracho-dev` → Environment** (sin exponer contraseñas en GitHub):
 
 - **En Render Free sin código postal (recomendado desde Venezuela — Gmail directo HTTPS 443):**
   - `MAIL_MAILER` = `gmail_script`

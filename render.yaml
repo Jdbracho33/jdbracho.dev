@@ -6,7 +6,7 @@
 
 services:
   - type: web
-    name: plataforma-web
+    name: jdbracho-dev
     runtime: docker
     dockerfilePath: ./Dockerfile.render
     plan: free
@@ -77,7 +77,7 @@ services:
       - key: APP_KEY
         sync: false
       - key: APP_URL
-        sync: false
+        value: https://jdbracho-dev.onrender.com
       - key: SEED_SUPERADMIN_EMAIL
         sync: false
       - key: SEED_SUPERADMIN_PASSWORD
