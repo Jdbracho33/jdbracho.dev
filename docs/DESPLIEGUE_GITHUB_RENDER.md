@@ -81,9 +81,17 @@ El script [`docker/render/entrypoint.sh`](../docker/render/entrypoint.sh):
 
 ---
 
-## 4. Correo SMTP, PayPal y Tasa BCV
+## 4. Correo fijo en Render (Environment), PayPal y Tasa BCV
 
-Una vez desplegado, inicia sesión en **`/admin/configuracion`** para configurar de forma cifrada (con tu `APP_KEY`):
-- **Servidor SMTP** (ej. Gmail con contraseña de aplicación, Brevo, Resend o Mailgun) — necesario para correos de recuperación de contraseña, verificación y avisos.
+La base `database/database.sqlite` viene con `mail_driver = 'env'` para que el correo quede **fijo en cada redeploy** mediante **Render → `plataforma-web` → Environment** (sin exponer contraseñas en GitHub):
+
+- **En Render Free (recomendado — puertos SMTP bloqueados):** agrega estas 3 variables en Environment:
+  - `MAIL_MAILER` = `brevo_api`
+  - `BREVO_API_KEY` = tu clave de [Brevo API Keys](https://app.brevo.com/settings/keys/api) (`xkeysib-...`)
+  - `MAIL_FROM_ADDRESS` = tu correo verificado en Brevo (ej. `tu-correo@gmail.com`)
+- **En Render Starter o superior (puertos SMTP abiertos):**
+  - `MAIL_MAILER` = `smtp`, `MAIL_HOST` = `smtp.gmail.com`, `MAIL_PORT` = `587`, `MAIL_SCHEME` = `tls`, `MAIL_USERNAME`, `MAIL_PASSWORD` (Contraseña de Aplicación de Google) y `MAIL_FROM_ADDRESS`.
+
+Además, desde **`/admin/configuracion`** puedes configurar (cifrado con tu `APP_KEY`):
 - **PayPal Client ID y Secret** (`sandbox` o `live`) para habilitar donaciones y pagos de cursos con PayPal y tarjetas.
 - **API de Tasa BCV** para actualización automática cada 15 minutos mediante el scheduler embebido.

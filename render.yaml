@@ -82,3 +82,28 @@ services:
         sync: false
       - key: SEED_SUPERADMIN_PASSWORD
         sync: false
+
+      # Correo fijo por variables de entorno (configura en Render > Environment; cero secretos en GitHub):
+      # Opción A — Render Free (API HTTPS puerto 443, gratis 300/día con Gmail verificado en Brevo):
+      # - key: MAIL_MAILER
+      #   value: brevo_api
+      # - key: BREVO_API_KEY
+      #   sync: false
+      # - key: MAIL_FROM_ADDRESS
+      #   value: tu-correo@gmail.com
+      #
+      # Opción B — Render Starter / pago (Gmail SMTP directo, puertos 587/465 abiertos):
+      # - key: MAIL_MAILER
+      #   value: smtp
+      # - key: MAIL_HOST
+      #   value: smtp.gmail.com
+      # - key: MAIL_PORT
+      #   value: "587"
+      # - key: MAIL_SCHEME
+      #   value: tls
+      # - key: MAIL_USERNAME
+      #   value: tu-correo@gmail.com
+      # - key: MAIL_PASSWORD
+      #   sync: false
+      # - key: MAIL_FROM_ADDRESS
+      #   value: tu-correo@gmail.com
