@@ -466,7 +466,7 @@
             </div>
 
             {{-- Aviso claro si el transporte efectivo actual es LOG (no envía por internet) --}}
-            @if(($driverCorreoEfectivo ?? 'log') === 'log' && $mail_driver !== 'smtp')
+            @if(($driverCorreoEfectivo ?? 'log') === 'log' && ! in_array($mail_driver, ['smtp', 'brevo_api', 'resend_api'], true))
                 <div class="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div class="space-y-1 text-amber-900 dark:text-amber-200">
                         <p class="font-extrabold">Envío real desactivado (modo LOG activo en .env)</p>
@@ -489,14 +489,20 @@
                         <label for="mail_driver" class="block text-xs font-extrabold text-slate-800 dark:text-slate-200">Servidor / Modo de envío</label>
                         <select id="mail_driver" wire:model.live="mail_driver" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-semibold">
                             <option value="env">Usar transporte configurado en .env (Recomendado)</option>
+                            <option value="brevo_api">Brevo API (HTTPS 443 · Gratis 300/día · Recomendado en Render Free)</option>
+                            <option value="resend_api">Resend API (HTTPS 443 · Gratis 3.000/mes · Render Free)</option>
                             <option value="smtp">Configurar servidor SMTP personalizado aquí</option>
                             <option value="log">Modo simulación local (guardar en laravel.log)</option>
                         </select>
                         @error('mail_driver') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
                     </div>
                     <p class="md:col-span-7 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                        @if($mail_driver === 'smtp')
-                            Envío directo usando tu proveedor SMTP (Gmail con Contraseña de Aplicación, Zoho, Brevo, Mailgun, Resend o cPanel). La contraseña se guarda cifrada con <code>APP_KEY</code> y nunca se expone en pantalla.
+                        @if($mail_driver === 'brevo_api')
+                            Envío por <strong>API HTTPS (puerto 443)</strong> compatible con <strong>Render Free</strong>. Permite usar tu propio correo <code>@gmail.com</code> verificado en Brevo (300 correos/día gratis). La API Key se guarda cifrada con <code>APP_KEY</code>.
+                        @elseif($mail_driver === 'resend_api')
+                            Envío por <strong>API HTTPS (puerto 443)</strong> compatible con <strong>Render Free</strong> (3.000 correos/mes gratis con dominio propio o pruebas). La API Key se guarda cifrada con <code>APP_KEY</code>.
+                        @elseif($mail_driver === 'smtp')
+                            Envío directo usando tu proveedor SMTP (Gmail con Contraseña de Aplicación, Zoho, Brevo, Mailgun, Resend o cPanel). <em>Nota: Render Free bloquea los puertos SMTP 25, 465 y 587.</em> La contraseña se guarda cifrada con <code>APP_KEY</code>.
                         @elseif($mail_driver === 'log')
                             Los correos no salen a internet; se escriben íntegramente en <code>storage/logs/laravel.log</code> para pruebas locales.
                         @else
@@ -505,7 +511,42 @@
                     </p>
                 </div>
 
-                @if($mail_driver === 'smtp')
+                @if(in_array($mail_driver, ['brevo_api', 'resend_api'], true))
+                    @php
+                        $esBrevoApi = $mail_driver === 'brevo_api';
+                    @endphp
+                    <div class="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="mail_api_key_nueva" class="block text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                                {{ $esBrevoApi ? 'API Key de Brevo (v3)' : 'API Key de Resend' }} *
+                            </label>
+                            @if($tienePasswordSmtp)
+                                <button type="button" wire:click="limpiarPasswordSmtp" wire:confirm="¿Eliminar la API Key almacenada?" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">Quitar guardada</button>
+                            @endif
+                        </div>
+                        <input id="mail_api_key_nueva"
+                               type="password"
+                               wire:model="mail_password_nueva"
+                               autocomplete="new-password"
+                               placeholder="{{ $tienePasswordSmtp ? '•••••••• (guardada cifrada — dejar vacío para mantener)' : ($esBrevoApi ? 'xkeysib-...' : 're_...') }}"
+                               class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-mono placeholder-slate-400">
+                        @if($tienePasswordSmtp)
+                            <p class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">✓ API Key cifrada almacenada en base de datos.</p>
+                        @endif
+                        <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                            @if($esBrevoApi)
+                                Crea o copia tu clave en
+                                <a href="https://app.brevo.com/settings/keys/api" target="_blank" rel="noopener noreferrer" class="font-bold text-sky-600 dark:text-sky-400 hover:underline">Brevo → API Keys ↗</a>
+                                y asegúrate de que el <strong>Correo remitente</strong> de arriba esté verificado en <em>Senders &amp; IP</em> en Brevo (funciona con tu cuenta <code>@gmail.com</code>).
+                            @else
+                                Crea o copia tu clave en
+                                <a href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer" class="font-bold text-violet-600 dark:text-violet-400 hover:underline">Resend → API Keys ↗</a>
+                                y verifica el dominio del <strong>Correo remitente</strong> configurado arriba (para pruebas puedes usar <code>onboarding@resend.dev</code>).
+                            @endif
+                        </p>
+                        @error('mail_password_nueva') <p class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p> @enderror
+                    </div>
+                @elseif($mail_driver === 'smtp')
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px]">
                         <span class="font-bold text-slate-500 dark:text-slate-400 mr-1">Plantillas rápidas:</span>
                         <button type="button" wire:click="aplicarPlantillaSmtp('gmail')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-violet-400 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">Gmail (587)</button>

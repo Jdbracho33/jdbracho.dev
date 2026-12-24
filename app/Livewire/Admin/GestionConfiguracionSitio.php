@@ -674,10 +674,12 @@ class GestionConfiguracionSitio extends Component
             $consejo = '';
             if (str_contains($detalle, '535') || str_contains($detalle, 'Failed to authenticate')) {
                 $consejo = ' Verifica que el usuario SMTP coincida exactamente con la cuenta que generó la Contraseña de Aplicación (16 letras sin espacios, NO la contraseña normal de Gmail) y que la Verificación en 2 pasos siga activa.';
+            } elseif (str_contains($detalle, 'Operation timed out') || str_contains($detalle, 'Connection could not be established')) {
+                $consejo = ' En Render Free los puertos SMTP (25, 465 y 587) están bloqueados. Cambia "Servidor / Modo de envío" a Brevo API (HTTPS) o Resend API (HTTPS) para enviar correos por el puerto 443.';
             }
             $this->resultadoPruebaTipo = 'error';
-            $this->resultadoPruebaMensaje = 'Error del servidor SMTP: '.Str::limit($detalle, 450).$consejo;
-            $this->dispatch('alerta', mensaje: 'Error de autenticación SMTP. Revisa el detalle debajo del botón.', tipo: 'error');
+            $this->resultadoPruebaMensaje = 'Error al enviar correo: '.Str::limit($detalle, 450).$consejo;
+            $this->dispatch('alerta', mensaje: 'No se pudo enviar el correo de prueba. Revisa el detalle debajo del botón.', tipo: 'error');
         }
     }
 
@@ -839,7 +841,7 @@ class GestionConfiguracionSitio extends Component
             $reglas['mail_remitente_correo'] = ['nullable', 'string', 'email', 'max:150'];
             $reglas['mail_remitente_nombre'] = ['nullable', 'string', 'max:120'];
             $reglas['mail_responder_a'] = ['nullable', 'string', 'email', 'max:150'];
-            $reglas['mail_driver'] = ['required', 'string', 'in:env,smtp,log'];
+            $reglas['mail_driver'] = ['required', 'string', 'in:env,smtp,brevo_api,resend_api,log'];
             $reglas['mail_host'] = $this->mail_driver === 'smtp'
                 ? [
                     'required',

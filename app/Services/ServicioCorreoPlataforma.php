@@ -74,6 +74,22 @@ class ServicioCorreoPlataforma
             return;
         }
 
+        if (in_array($driver, ['brevo_api', 'resend_api'], true)) {
+            $apiKey = $config->obtenerPasswordSmtpDescifrada();
+            if ($apiKey === null || trim($apiKey) === '') {
+                $fallbackKey = Config::get("mail.mailers.{$driver}.api_key");
+                $apiKey = is_string($fallbackKey) ? $fallbackKey : null;
+            }
+
+            if ($apiKey !== null && trim($apiKey) !== '') {
+                Config::set('mail.default', $driver);
+                Config::set("mail.mailers.{$driver}.api_key", trim($apiKey));
+                Mail::purge($driver);
+
+                return;
+            }
+        }
+
         $host = trim((string) ($atributos['mail_host'] ?? ''));
         if ($driver === 'smtp' && $host !== '' && self::esHostSmtpPermitido($host)) {
             $esquema = match ((string) ($atributos['mail_esquema'] ?? '')) {
@@ -107,6 +123,8 @@ class ServicioCorreoPlataforma
             Config::set('mail.mailers.smtp', self::$configOriginalEnv['smtp']);
             Mail::purge('smtp');
             Mail::purge('log');
+            Mail::purge('brevo_api');
+            Mail::purge('resend_api');
         }
     }
 
@@ -213,6 +231,14 @@ class ServicioCorreoPlataforma
 
         if ($driver === 'log') {
             return 'log';
+        }
+
+        if (in_array($driver, ['brevo_api', 'resend_api'], true)) {
+            $tieneApiKey = $config->tienePasswordSmtp()
+                || trim((string) Config::get("mail.mailers.{$driver}.api_key", '')) !== '';
+            if ($tieneApiKey) {
+                return $driver;
+            }
         }
 
         $host = trim((string) ($atributos['mail_host'] ?? ''));

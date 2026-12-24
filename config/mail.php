@@ -65,6 +65,16 @@ return [
             'transport' => 'resend',
         ],
 
+        'brevo_api' => [
+            'transport' => 'brevo_api',
+            'api_key' => env('BREVO_API_KEY'),
+        ],
+
+        'resend_api' => [
+            'transport' => 'resend_api',
+            'api_key' => env('RESEND_API_KEY'),
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),

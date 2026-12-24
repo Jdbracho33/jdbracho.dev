@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -153,5 +154,103 @@ class EnvioCorreosDinamicosTest extends TestCase
         // El mailer 'log' previo fue reemplazado por el mailer activo actual ('array' en Mail::fake)
         $this->assertSame('array', $mailable->mailer);
         Mail::assertQueued(RestablecerContrasenaMail::class, fn ($m) => $m->hasTo('fake-mail@ejemplo.test'));
+    }
+
+    public function test_envio_real_por_brevo_api_https_usa_api_key_cifrada(): void
+    {
+        Http::fake([
+            'https://api.brevo.com/v3/smtp/email' => Http::response(['messageId' => '<brevo-123>'], 201),
+        ]);
+
+        $mailOriginal = Config::get('mail.default');
+        try {
+            $config = ConfiguracionSitio::obtener();
+            $config->update([
+                'mail_driver' => 'brevo_api',
+                'mail_remitente_correo' => 'jdbracho33@gmail.com',
+                'mail_remitente_nombre' => 'Plataforma Render',
+                'mail_password' => ConfiguracionSitio::cifrarPasswordSmtp('xkeysib-prueba-123'),
+            ]);
+            ConfiguracionSitio::limpiarCache();
+            $config = $config->fresh();
+
+            $this->assertSame('brevo_api', ServicioCorreoPlataforma::driverEfectivo($config));
+
+            $usuario = Usuario::query()->create([
+                'nombre' => 'Destino Brevo',
+                'email' => 'destino-brevo@ejemplo.test',
+                'password' => 'password123',
+                'activo' => true,
+            ]);
+
+            Config::set('mail.default', 'log');
+            ServicioCorreoPlataforma::despachar(
+                $usuario->email,
+                new RestablecerContrasenaMail($usuario, 'tok-brevo'),
+                true,
+                $config
+            );
+
+            $this->assertSame('brevo_api', Config::get('mail.default'));
+            Http::assertSent(function ($request) {
+                return $request->url() === 'https://api.brevo.com/v3/smtp/email'
+                    && $request->hasHeader('api-key', 'xkeysib-prueba-123')
+                    && data_get($request->data(), 'sender.email') === 'jdbracho33@gmail.com'
+                    && data_get($request->data(), 'to.0.email') === 'destino-brevo@ejemplo.test'
+                    && is_string(data_get($request->data(), 'subject'))
+                    && data_get($request->data(), 'htmlContent') !== '';
+            });
+        } finally {
+            Config::set('mail.default', $mailOriginal);
+        }
+    }
+
+    public function test_envio_real_por_resend_api_https_usa_api_key_cifrada(): void
+    {
+        Http::fake([
+            'https://api.resend.com/emails' => Http::response(['id' => 'resend-123'], 200),
+        ]);
+
+        $mailOriginal = Config::get('mail.default');
+        try {
+            $config = ConfiguracionSitio::obtener();
+            $config->update([
+                'mail_driver' => 'resend_api',
+                'mail_remitente_correo' => 'onboarding@resend.dev',
+                'mail_remitente_nombre' => 'Plataforma Render',
+                'mail_password' => ConfiguracionSitio::cifrarPasswordSmtp('re_prueba_123'),
+            ]);
+            ConfiguracionSitio::limpiarCache();
+            $config = $config->fresh();
+
+            $this->assertSame('resend_api', ServicioCorreoPlataforma::driverEfectivo($config));
+
+            $usuario = Usuario::query()->create([
+                'nombre' => 'Destino Resend',
+                'email' => 'destino-resend@ejemplo.test',
+                'password' => 'password123',
+                'activo' => true,
+            ]);
+
+            Config::set('mail.default', 'log');
+            ServicioCorreoPlataforma::despachar(
+                $usuario->email,
+                new RestablecerContrasenaMail($usuario, 'tok-resend'),
+                true,
+                $config
+            );
+
+            $this->assertSame('resend_api', Config::get('mail.default'));
+            Http::assertSent(function ($request) {
+                return $request->url() === 'https://api.resend.com/emails'
+                    && $request->hasHeader('Authorization', 'Bearer re_prueba_123')
+                    && str_contains((string) data_get($request->data(), 'from'), 'onboarding@resend.dev')
+                    && data_get($request->data(), 'to.0') === 'destino-resend@ejemplo.test'
+                    && is_string(data_get($request->data(), 'subject'))
+                    && data_get($request->data(), 'html') !== '';
+            });
+        } finally {
+            Config::set('mail.default', $mailOriginal);
+        }
     }
 }

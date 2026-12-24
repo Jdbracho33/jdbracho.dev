@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Http\Middleware\VerificarPermisoRuta;
 use App\Http\Middleware\VerificarUsuarioActivo;
+use App\Mail\Transports\CorreoApiHttpTransport;
 use App\Models\ArchivoMedia;
 use App\Models\Articulo;
 use App\Models\BloquePagina;
@@ -99,7 +100,16 @@ class AppServiceProvider extends ServiceProvider
         // sin ejecutar lookups DNS síncronos en peticiones HTTP que no envían correo.
         ConfiguracionSitio::saved(static fn (ConfiguracionSitio $cfg) => ServicioCorreoPlataforma::aplicarConfiguracionDinamica($cfg));
 
-        $this->app->afterResolving('mail.manager', static function (): void {
+        $this->app->afterResolving('mail.manager', static function ($manager): void {
+            $manager->extend('brevo_api', static fn (array $config): CorreoApiHttpTransport => new CorreoApiHttpTransport(
+                'brevo',
+                (string) ($config['api_key'] ?? ''),
+            ));
+            $manager->extend('resend_api', static fn (array $config): CorreoApiHttpTransport => new CorreoApiHttpTransport(
+                'resend',
+                (string) ($config['api_key'] ?? ''),
+            ));
+
             ServicioCorreoPlataforma::aplicarConfiguracionDinamica();
         });
 
